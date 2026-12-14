@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LEMBAS</title>
+<meta name="theme-color" content="#F6F5F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151916" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LEMBAS">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="offline" id="offline" role="status" hidden>Kein Netz – manches geht erst wieder mit Verbindung.</div>
+
+<section class="gate" id="boot" aria-label="Laden">
+  <p class="muted">Lädt …</p>
+</section>
+
+<section class="gate" id="setup" hidden aria-label="Nicht eingerichtet">
+  <h1 class="wordmark">LEMBAS</h1>
+  <p>Die App ist noch nicht mit der Datenbank verbunden (<code>config.js</code> ist leer).</p>
+</section>
+
+<section class="gate" id="login" hidden aria-label="Anmelden">
+  <h1 class="wordmark">LEMBAS</h1>
+  <p class="muted tagline">Ein Bissen reicht für einen ganzen Tagesmarsch.</p>
+  <form id="loginForm" class="stack">
+    <input id="loginEmail" type="email" autocomplete="username" inputmode="email" placeholder="Mail-Adresse" required>
+    <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Passwort" required>
+    <button class="btn primary" type="submit" id="loginBtn">Anmelden</button>
+  </form>
+  <p class="hint" id="loginStatus" role="status"></p>
+</section>
+
+<section class="gate" id="noAccess" hidden aria-label="Kein Zugang">
+  <h1 class="wordmark">LEMBAS</h1>
+  <p id="noAccessText">Diese Adresse gehört zu keinem Haushalt.</p>
+  <button class="btn" id="noAccessLogout" type="button">Mit anderer Adresse anmelden</button>
+</section>
+
+<div id="app" hidden>
+  <header class="top"><h1 id="viewTitle"></h1></header>
+  <main id="view"></main>
+  <nav class="tabbar" id="tabbar" aria-label="Bereiche"></nav>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

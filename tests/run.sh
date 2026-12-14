@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Startet alle Tests. Aufruf im Repo-Ordner:  bash tests/run.sh   (einmalig vorher: npm install && npx playwright install chromium)
+#   Syntax  – node --check für alle Skripte
+#   Schema  – supabase/schema.sql in echtem Postgres (PGlite): RLS, Grants, Trennung nach Haushalt
+#   Browser – App im iPhone-Format mit nachgebautem Supabase: Login, Tabs, Prüfung, Offline-Start
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -d node_modules ] || npm install --no-fund --no-audit
+
+echo "### Syntax"
+for f in sw.js $(find js scripts tests -name '*.js' -o -name '*.mjs' | sort); do node --check "$f"; done
+echo "OK"
+
+# Geänderte oder neue App-Dateien? Dann neue Version (Cache-Name im Service Worker).
+if [ -n "$(git status --porcelain -- index.html style.css config.js manifest.webmanifest js icons 2>/dev/null)" ]; then bash scripts/bump.sh; fi
+
+echo "### Schema"
+node tests/schema.test.mjs | grep -v '^OK'
+echo "### Browser"
+node tests/smoke.mjs | grep -v '^OK'

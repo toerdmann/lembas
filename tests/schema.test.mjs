@@ -1,0 +1,119 @@
+// LEMBAS – Schema- und Zugriffsregel-Test
+// Führt supabase/schema.sql (zweimal, muss wiederholbar sein) in einem echten Postgres aus (PGlite, läuft in Node)
+// und prüft RLS, Grants und die Trennung nach Haushalt. Supabase-Bausteine (Rollen, auth.uid(), auth.jwt(),
+// Realtime-Publication) werden nachgebaut.
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+
+const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
+  .replace('__TOBI_EMAIL__', 'tobi@example.com').replace('__SARAH_EMAIL__', 'sarah@example.com');
+const check = readFileSync(new URL('../supabase/check.sql', import.meta.url), 'utf8');
+
+const TOBI = { sub: '11111111-1111-1111-1111-111111111111', email: 'Tobi@Example.com' };
+const SARAH = { sub: '22222222-2222-2222-2222-222222222222', email: 'sarah@example.com' };
+const FREMD = { sub: '33333333-3333-3333-3333-333333333333', email: 'fremd@example.com' };
+const ANDERS = { sub: '44444444-4444-4444-4444-444444444444', email: 'anders@example.com' };
+
+const db = new PGlite();
+let failed = 0;
+const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FAIL ') + msg); if (!cond) failed++; };
+const rejects = async (fn, msg) => { try { await fn(); ok(false, msg + ' (wurde nicht abgelehnt)'); } catch { ok(true, msg + ' (abgelehnt)'); } };
+
+await db.exec(`
+  create role anon nologin; create role authenticated nologin;
+  create schema auth;
+  create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
+  create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
+  grant usage on schema auth to anon, authenticated;
+  grant execute on all functions in schema auth to anon, authenticated;
+  create publication supabase_realtime;
+`);
+await db.exec(schema);
+await db.exec(schema);
+ok(true, 'Schema läuft (auch zweimal)');
+
+// Grants und RLS laut check.sql
+const rows = (await db.query(check)).rows;
+for (const r of rows) ok(r.ok === true, `check.sql: ${r.tabelle}`);
+const tables = rows.filter(r => r.rls_an !== null).map(r => r.tabelle);
+ok(tables.length === 13, `13 Tabellen in public (gefunden: ${tables.length})`);
+
+// Zweiter Haushalt nur für den Test: darf für Tobi und Sarah unsichtbar sein
+await db.exec(`
+  insert into household (id, name) values ('00000000-0000-0000-0000-000000000002', 'Anderer Haushalt');
+  insert into member (email, household_id, name, role) values ('anders@example.com', '00000000-0000-0000-0000-000000000002', 'Anders', 'owner');
+`);
+
+// Als eingeloggte Person (oder anonym) eine Transaktion ausführen
+async function as(user, fn, role = 'authenticated') {
+  return db.transaction(async tx => {
+    await tx.query(`select set_config('role', $1, true)`, [role]);
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [user ? JSON.stringify(user) : '']);
+    return fn({ q: async (sql, p) => (await tx.query(sql, p)).rows, one: async (sql, p) => (await tx.query(sql, p)).rows[0] });
+  });
+}
+const tryAs = async (user, fn, role) => { try { await as(user, fn, role); return true; } catch { return false; } };
+
+// Anonym: nichts
+for (const t of tables) ok(!(await tryAs(null, x => x.q(`select * from ${t}`), 'anon')), `anonym kann ${t} nicht lesen`);
+ok(!(await tryAs(null, x => x.q(`select claim_member()`), 'anon')), 'anonym kann claim_member nicht aufrufen');
+
+// Vor dem Verknüpfen sieht Tobi nichts
+ok((await as(TOBI, x => x.q('select * from household'))).length === 0, 'unverknüpft: kein Haushalt sichtbar');
+
+// Tobi verknüpft sich (Groß-/Kleinschreibung egal) und legt Daten an
+const claimT = await as(TOBI, x => x.one('select claim_member() as m'));
+ok(claimT.m?.role === 'owner' && claimT.m?.name === 'Tobi', 'Tobi wird als owner erkannt');
+await as(TOBI, async x => {
+  const cat = await x.one(`insert into category (name, emoji, sort) values ('Protein', '🫘', 1) returning id, household_id`);
+  ok(cat.household_id === '00000000-0000-0000-0000-000000000001', 'household_id wird automatisch gesetzt');
+  const it = await x.one(`insert into item (name, aliases, category_id, tracking, shelf_life_days) values ('Räuchertofu', '{Tofu geräuchert}', $1, 'frisch', 21) returning id`, [cat.id]);
+  await x.q(`insert into stock (item_id, packs, expires_on) values ($1, 1.5, current_date + 5)`, [it.id]);
+  await x.q(`insert into shopping_item (text, source) values ('Küchentücher', 'manuell')`);
+  const r = await x.one(`insert into recipe (name, tags) values ('Pizza', '{vegan}') returning id`);
+  await x.q(`insert into fixed_slot (weekday, recipe_id) values (5, $1)`, [r.id]);
+  await x.q(`insert into plan_entry (date, recipe_id) values (current_date, $1)`, [r.id]);
+  await x.q(`insert into event_log (batch_id, kind, payload) values (gen_random_uuid(), 'test', '{}')`);
+});
+ok(true, 'Tobi legt Kategorie, Artikel, Charge, Einkauf, Rezept, Fixtermin, Plan und Protokoll an');
+
+// Prüfregeln der Tabellen
+await rejects(() => as(TOBI, x => x.q(`insert into stock (item_id, packs) select id, 0.3 from item limit 1`)), 'Charge mit 0,3 Packungen');
+await rejects(() => as(TOBI, x => x.q(`insert into item (name, tracking, basic_status) values ('Salz', 'vorrat', 'leer')`)), 'basic_status bei Nicht-Basic');
+await rejects(() => as(TOBI, x => x.q(`insert into shopping_item (source) values ('manuell')`)), 'Einkaufszeile ohne Artikel und ohne Text');
+await rejects(() => as(TOBI, x => x.q(`insert into recipe_ingredient (recipe_id) select id from recipe limit 1`)), 'Zutat ohne Artikel und ohne Kategorie');
+await rejects(() => as(TOBI, x => x.q(`insert into plan_entry (date, kind) values (current_date, 'quatsch')`)), 'unbekannter Planeintrag-Typ');
+await rejects(() => as(TOBI, x => x.q(`insert into category (household_id, name) values ('00000000-0000-0000-0000-000000000002', 'Fremd')`)), 'Daten in fremden Haushalt schreiben');
+await rejects(() => as(TOBI, x => x.q(`update member set role = 'owner' where name = 'Sarah'`)), 'Mitglieder ändern');
+
+// Sarah sieht alles Gemeinsame
+const claimS = await as(SARAH, x => x.one('select claim_member() as m'));
+ok(claimS.m?.role === 'partner', 'Sarah wird als partner erkannt');
+await as(SARAH, async x => {
+  ok((await x.q('select * from item')).length === 1, 'Sarah sieht Tobis Artikel');
+  ok((await x.q('select * from shopping_item')).length === 1, 'Sarah sieht die Einkaufsliste');
+  await x.q(`update shopping_item set checked_by = $1, checked_at = now()`, [SARAH.sub]);
+  ok((await x.one('select updated_at > created_at as t from shopping_item')).t, 'Trigger setzt updated_at');
+  ok((await x.q('select * from member')).length === 2, 'Sarah sieht genau 2 Mitglieder');
+});
+
+// Fremde Adresse: kein Zugang
+const claimX = await as(FREMD, x => x.one('select claim_member() as m'));
+ok(claimX.m === null, 'fremde Adresse wird nicht verknüpft');
+ok((await as(FREMD, x => x.q('select * from item'))).length === 0, 'fremde Adresse sieht keine Artikel');
+
+// Anderer Haushalt: getrennt
+await as(ANDERS, x => x.one('select claim_member() as m'));
+await as(ANDERS, async x => {
+  ok((await x.q('select * from item')).length === 0, 'anderer Haushalt sieht unsere Artikel nicht');
+  ok((await x.q('select * from member')).length === 1, 'anderer Haushalt sieht nur sein Mitglied');
+  await x.q(`delete from shopping_item`);
+});
+ok((await as(TOBI, x => x.q('select * from shopping_item'))).length === 1, 'anderer Haushalt kann unsere Einkaufsliste nicht löschen');
+
+// Einen schon verknüpften Eintrag kann niemand mit anderer user_id übernehmen
+const hijack = await as({ sub: '55555555-5555-5555-5555-555555555555', email: 'tobi@example.com' }, x => x.one('select claim_member() as m'));
+ok(hijack.m === null, 'verknüpfter Eintrag wird nicht von einem zweiten Konto übernommen');
+
+if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
+console.log('\nSchema-Test bestanden');

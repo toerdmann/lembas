@@ -1,0 +1,6 @@
+node_modules/
+tests/.cache/
+.DS_Store
+# Private Rohdaten (Essensplan, Bons) gehören nicht ins öffentliche Repo
+seed/
+*.eml

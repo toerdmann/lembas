@@ -1,0 +1,22 @@
+# LEMBAS – Projektnotizen für Claude
+
+Details zu Aufbau und Änderungen: `docs/ARCHITEKTUR.md`. Ideen außerhalb des Auftrags: `IDEEN.md`.
+
+Private Haushalts-App von Tobi und Sarah: Vorrat, Plan, Kochen, Einkauf. Sprache: Deutsch, locker, kurz.
+Tobi ist Designer, kein Vollzeit-Entwickler: Entscheidungen kurz und verständlich erklären.
+Live: https://toerdmann.github.io/lembas/ (GitHub Pages, Branch `main`, Root). Repo öffentlich.
+
+## Arbeitsweise
+- Bauauftrag mit Meilensteinen M0–M6 liegt bei Tobi (nicht im Repo). Pro Meilenstein: bauen, testen, Checkliste „So testest du das“, dann auf Freigabe warten.
+- Kein Scope Creep: Was nicht im Auftrag steht, kommt nach `IDEEN.md`.
+- Ersetzen statt anflanschen: Altes löschen, kein toter Code.
+- Keine bezahlten Dienste, keine KI-API.
+- Unklar oder zwei gleich gute Wege → kurz fragen.
+
+## Regeln
+- Vor jedem Commit: `bash tests/run.sh` (Syntax, Schema-Test in PGlite, Browser-Test mit Playwright). Neue Features bekommen Checks in `tests/`.
+- Commits immer als `toerdmann <340679489+toerdmann@users.noreply.github.com>` (im Repo lokal gesetzt), nie mit Gmail-Adresse.
+- Keine echten Mail-Adressen, Namen von Freunden oder Rohdaten (Essensplan, Bons) ins Repo – `seed/` ist ignoriert.
+- Schema-Änderungen: idempotent an `supabase/schema.sql` anhängen, im Test prüfen, Tobi den Block zum Ausführen im SQL Editor geben (Claude hat keinen Zugriff auf Supabase).
+- Neue App-Datei → in `APP` in `sw.js` eintragen (der Browser-Test prüft das).
+- Version/Cache-Name setzt `scripts/bump.sh` (läuft in `tests/run.sh`, sobald App-Dateien geändert sind).
