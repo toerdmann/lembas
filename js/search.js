@@ -74,6 +74,9 @@ const RULES = [
 ];
 const DEFAULT = { category: 'Konserven & Vorrat', tracking: 'vorrat', location: 'vorrat' };
 
+// Regel nach Stichwort: { category (Name), tracking, location, days } – auch für den Seed-Import
+export const ruleFor = name => (RULES.find(([re]) => re.test(norm(name))) || [null, DEFAULT])[1];
+
 // Liefert { category_id, tracking, location, shelf_life_days, emoji } für einen neuen Namen.
 // Zuerst: ein vorhandener Artikel, dessen Name als Wort im neuen Namen steckt („Bio Paprika rot“ → wie Paprika).
 export function suggestFor(name, items, categories) {
@@ -86,7 +89,7 @@ export function suggestFor(name, items, categories) {
     return { category_id: similar.category_id, tracking: similar.tracking, location: similar.location,
       shelf_life_days: similar.shelf_life_days, emoji: similar.emoji };
   }
-  const rule = (RULES.find(([re]) => re.test(n)) || [null, DEFAULT])[1];
+  const rule = ruleFor(name);
   const cat = categories.find(c => c.name === rule.category) || categories[0];
   return { category_id: cat?.id ?? null, tracking: rule.tracking, location: rule.location,
     shelf_life_days: rule.tracking === 'frisch' ? rule.days ?? 7 : null, emoji: cat?.emoji ?? null };

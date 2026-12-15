@@ -52,8 +52,13 @@ ok(stats.skipped === 1, 'Leerer Eintrag („-“) wird übersprungen');
 const db = await supabaseLike();
 await db.exec(SQL.schema);
 await db.exec(SQL.katalog);
+// Wie bei Tobi: ein Artikel aus dem Startkatalog fehlt (umbenannt/gelöscht), ein anderer existiert schon in eigener Fassung
+await db.exec(`delete from item where name in ('Rapsöl', 'Olivenöl'); update item set location = 'kuehlschrank' where name = 'Tomatenmark'`);
 await db.exec(sql);
 const rows = async s => (await db.query(s)).rows;
+const oil = (await rows(`select i.*, c.name as cat from item i left join category c on c.id = i.category_id where i.name = 'Rapsöl'`))[0];
+ok(oil?.tracking === 'basic' && oil.cat === 'Gewürze & Basics' && oil.basic_status === 'ok', 'Fehlender Zutaten-Artikel (Rapsöl) wird angelegt: Basic in „Gewürze & Basics“');
+ok((await rows(`select location from item where name = 'Tomatenmark'`))[0].location === 'kuehlschrank', 'Vorhandene Artikel bleiben, wie sie sind');
 const plan = async (date, meal = 'abend') => rows(`select p.*, r.name as recipe, i.name as item from plan_entry p left join recipe r on r.id = p.recipe_id left join item i on i.id = p.item_id where date = '${date}' and meal = '${meal}' order by r.name nulls first`);
 
 ok((await rows(`select count(*)::int n from plan_entry`))[0].n === entries.length && entries.length === 12, `Alle ${entries.length} Planeinträge importiert`);

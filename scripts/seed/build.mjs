@@ -3,6 +3,7 @@
 // Rezepte und Zutaten werden nur angelegt, wenn es sie noch nicht gibt; Historien-Planeinträge werden ersetzt.
 // Datenschutz: Notizen (notiz) und Rohtexte von Nicht-Mahlzeiten kommen nicht mit – dort stehen Namen und Orte.
 import { randomUUID } from 'node:crypto';
+import { ruleFor } from '../../js/search.js';
 
 export const HOUSEHOLD = '00000000-0000-0000-0000-000000000001';
 // Gerichte, die als Planeintrag mit Text bleiben, ohne eigenes Rezept (F7)
@@ -159,6 +160,15 @@ export function buildSeed({ history, merge, wishes = [], drafts = [], extraItems
     out.push('\n-- Zusätzliche Artikel für die Entwürfe');
     out.push(`insert into public.item (household_id, name, category_id, emoji, location, tracking, shelf_life_days, count_unit, basic_status) values\n` +
       extraItems.map(i => `  (${H}, ${q(i.name)}, ${catRef(i.category)}, ${q(i.emoji)}, ${q(i.location)}, ${q(i.tracking)}, ${q(i.days)}, ${q(i.count || 'packung')}, ${i.tracking === 'basic' ? "'ok'" : 'null'})`).join(',\n') +
+      '\non conflict (household_id, name) do nothing;');
+  }
+  // Artikel, die die Entwürfe brauchen, aber im Katalog fehlen (umbenannt/gelöscht) → anlegen wie in der App
+  const extraNames = new Set(extraItems.map(i => i.name));
+  const needed = [...new Set(drafts.flatMap(d => d.ingredients.filter(([, , , , o = {}]) => !o.slot).map(([n]) => n)))].filter(n => !extraNames.has(n));
+  if (needed.length) {
+    out.push('\n-- Fehlende Zutaten-Artikel ergänzen (vorhandene bleiben, wie sie sind)');
+    out.push(`insert into public.item (household_id, name, category_id, location, tracking, shelf_life_days, basic_status) values\n` +
+      needed.map(n => { const r = ruleFor(n); return `  (${H}, ${q(n)}, ${catRef(r.category)}, ${q(r.location)}, ${q(r.tracking)}, ${r.tracking === 'frisch' ? q(r.days ?? 7) : 'null'}, ${r.tracking === 'basic' ? "'ok'" : 'null'})`; }).join(',\n') +
       '\non conflict (household_id, name) do nothing;');
   }
   out.push('\n-- Rezepte (vorhandene bleiben, wie sie sind)');
