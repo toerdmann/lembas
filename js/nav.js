@@ -5,6 +5,7 @@ import * as plan from './views/plan.js';
 import * as kochen from './views/kochen.js';
 import * as einkaufen from './views/einkaufen.js';
 import * as mehr from './views/mehr.js';
+import * as katalog from './views/katalog.js';
 
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
@@ -15,6 +16,9 @@ export const TABS = [
   { id: 'einkaufen', label: 'Einkaufen', view: einkaufen, icon: svg('<path d="M3 4h2.5l2.2 11h10.6l2.2-8H6.6"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>') },
   { id: 'mehr', label: 'Mehr', view: mehr, icon: svg('<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>') }
 ];
+
+// Unterseiten ohne eigenen Tab: der Eltern-Tab bleibt markiert
+const SUBPAGES = [{ id: 'katalog', label: 'Katalog', parent: 'mehr', view: katalog }];
 
 let ctx = null;
 let cleanup = null;   // render() einer Ansicht darf eine Aufräum-Funktion zurückgeben (z. B. Listener abmelden)
@@ -29,14 +33,17 @@ export function startNav(context) {
 }
 
 function render() {
-  const tab = TABS.find(t => t.id === location.hash.slice(1)) || TABS[0];
+  const route = location.hash.slice(1);
+  const sub = SUBPAGES.find(p => p.id === route);
+  const tab = TABS.find(t => t.id === (sub ? sub.parent : route)) || TABS[0];
+  const page = sub || tab;
   for (const b of $('#tabbar').children) {
     if (b.dataset.tab === tab.id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  $('#viewTitle').textContent = tab.label;
+  $('#viewTitle').textContent = page.label;
   const main = $('#view');
   if (cleanup) cleanup();
   main.replaceChildren();
-  cleanup = tab.view.render(main, ctx) || null;
+  cleanup = page.view.render(main, ctx) || null;
   window.scrollTo(0, 0);
 }

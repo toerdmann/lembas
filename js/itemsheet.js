@@ -1,9 +1,9 @@
 // Artikel-Sheet (von unten): Chargen mit Packungen, Ablaufdatum, Einfrieren/Auftauen – und die Katalogfelder.
-import { el } from './ui.js';
+import { el, toast } from './ui.js';
 import { state, onChange, itemById, categoryById } from './store.js';
 import { act } from './ledger.js';
 import * as S from './stock.js';
-import { BASIC_LABEL, tapBasic, fmtPacks } from './basics.js';
+import { BASIC_LABEL, tapBasic, fmtPacks, countWord, UNITS } from './basics.js';
 import { expiryLabel, urgency } from './dates.js';
 
 const LOCATION = { kuehlschrank: 'Kühlschrank', tk: 'TK', vorrat: 'Vorratsschrank' };
@@ -16,12 +16,13 @@ export function openItem(id) {
   const body = el('div', { class: 'sheet-body' });
   dialog = el('dialog', { class: 'sheet', id: 'itemSheet', 'aria-label': 'Artikel' }, body);
   document.body.append(dialog);
-  let editing = false;
+  // Kopf und Chargen immer neu zeichnen; das Formular nur, solange es zu ist (sonst verliert man Eingaben)
+  let editing = false, form = null;
   const draw = () => {
     const item = itemById(id);
     if (!item) { dialog.close(); return; }
-    if (editing) return;   // Formular nicht unter den Fingern neu aufbauen
-    body.replaceChildren(header(item), content(item), editor(item, v => { editing = v; }));
+    if (!editing || !form) form = editor(item, v => { editing = v; });
+    body.replaceChildren(header(item), content(item), form);
   };
   const off = onChange(draw);
   dialog.addEventListener('close', () => { off(); dialog.remove(); dialog = null; });
@@ -52,9 +53,9 @@ function content(item) {
   }
   const batches = S.batchesOf(item, state.stock).sort(S.byUseOrder);
   return el('div', { class: 'stack' },
-    el('h3', { class: 'section-title' }, batches.length ? `Im Vorrat: ${fmtPacks(S.countOf(item, state.stock))} Packung(en)` : 'Nicht im Vorrat'),
+    el('h3', { class: 'section-title' }, batches.length ? `Im Vorrat: ${fmtPacks(S.countOf(item, state.stock))} ${countWord(item, S.countOf(item, state.stock))}` : 'Nicht im Vorrat'),
     batches.length ? el('ul', { class: 'rows', id: 'batches' }, batches.map(b => batchRow(item, b))) : null,
-    el('button', { type: 'button', class: 'btn', id: 'addBatch', onclick: () => act('vorrat_plus', S.planAdd(item, state.stock).ops, `${item.name} +1`) }, '+ Packung'));
+    el('button', { type: 'button', class: 'btn', id: 'addBatch', onclick: () => act('vorrat_plus', S.planAdd(item, state.stock).ops, `${item.name} +1`) }, `+ ${countWord(item)}`));
 }
 
 function batchRow(item, b) {
@@ -67,9 +68,9 @@ function batchRow(item, b) {
   return el('li', { class: 'batch' },
     el('div', { class: 'item-line' },
       el('span', { class: 'stepper' },
-        el('button', { type: 'button', class: 'round', 'aria-label': 'Halbe Packung weniger', onclick: () => act('charge_menge', S.planBatchPacks(b, packs - 0.5), `${item.name} −½`) }, '−'),
+        el('button', { type: 'button', class: 'round', 'aria-label': `½ ${countWord(item)} weniger`, onclick: () => act('charge_menge', S.planBatchPacks(b, packs - 0.5), `${item.name} −½`) }, '−'),
         el('span', { class: 'count' }, fmtPacks(packs)),
-        el('button', { type: 'button', class: 'round plus', 'aria-label': 'Halbe Packung mehr', onclick: () => act('charge_menge', S.planBatchPacks(b, packs + 0.5), `${item.name} +½`) }, '+')),
+        el('button', { type: 'button', class: 'round plus', 'aria-label': `½ ${countWord(item)} mehr`, onclick: () => act('charge_menge', S.planBatchPacks(b, packs + 0.5), `${item.name} +½`) }, '+')),
       when),
     el('div', { class: 'row' },
       b.frozen ? null : date,
@@ -90,6 +91,7 @@ function editor(item, setEditing) {
     tracking: el('select', { 'aria-label': 'Tracking' }, Object.entries(TRACKING).map(([k, v]) => el('option', { value: k, selected: k === item.tracking }, v))),
     days: el('input', { type: 'number', min: '1', inputmode: 'numeric', value: item.shelf_life_days ?? '', class: 'short', 'aria-label': 'Haltbarkeit in Tagen' }),
     size: el('input', { type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: item.pack_size ?? '', class: 'short', 'aria-label': 'Packungsgröße' }),
+    count: el('select', { 'aria-label': 'Zählen in' }, Object.entries(UNITS).map(([k, [one]]) => el('option', { value: k, selected: k === (item.count_unit || 'packung') }, one))),
     unit: el('select', { 'aria-label': 'Einheit' }, ['', 'g', 'ml', 'stk'].map(u => el('option', { value: u, selected: u === (item.pack_unit || '') }, u || '–')))
   };
   const field = (label, ...inputs) => el('label', { class: 'field' }, el('span', { class: 'muted small' }, label), el('span', { class: 'row' }, ...inputs));
@@ -102,19 +104,22 @@ function editor(item, setEditing) {
       name, emoji: f.emoji.value.trim() || null,
       aliases: f.aliases.value.split(',').map(s => s.trim()).filter(Boolean),
       category_id: f.category.value || null, location: f.location.value, tracking: f.tracking.value,
-      shelf_life_days: Number(f.days.value) || null, pack_size: Number(f.size.value) || null, pack_unit: f.unit.value || null
+      shelf_life_days: Number(f.days.value) || null, count_unit: f.count.value, pack_size: Number(f.size.value) || null, pack_unit: f.unit.value || null
     };
     setEditing(false);
-    await act('artikel_aendern', S.planItemEdit(item, changes), `${name} gespeichert`);
+    await act('artikel_aendern', S.planItemEdit(itemById(item.id), changes), `${name} gespeichert`);
     details.open = false;
   } },
     field('Name', f.name), field('Emoji', f.emoji), field('Andere Namen (für die Suche)', f.aliases),
-    field('Kategorie', f.category), field('Lagerort', f.location), field('Tracking', f.tracking),
-    field('Haltbarkeit (Tage, bei Frischem)', f.days), field('Packungsgröße', f.size, f.unit),
+    field('Kategorie', f.category), field('Lagerort', f.location), field('Tracking', f.tracking), field('Zählen in', f.count),
+    field('Haltbarkeit (Tage, bei Frischem)', f.days), field('Inhalt pro Packung (optional)', f.size, f.unit),
     save,
-    S.countOf(item, state.stock) ? null : el('button', { type: 'button', class: 'btn danger', onclick: async () => {
+    el('button', { type: 'button', class: 'btn danger', onclick: async () => {
+      // Formular kann länger offen sein → Stand erst beim Tippen prüfen
+      const cur = itemById(item.id);
+      if (S.countOf(cur, state.stock)) return toast(`Erst den Vorrat von ${cur.name} auf 0 setzen.`);
       setEditing(false);
-      if (await act('artikel_archiv', S.planItemEdit(item, { archived: true }), `${item.name} aus dem Katalog entfernt`)) dialog.close();
+      if (await act('artikel_archiv', S.planItemEdit(cur, { archived: true }), `${cur.name} aus dem Katalog entfernt`)) dialog.close();
     } }, 'Aus dem Katalog entfernen'));
   const details = el('details', { class: 'editor' }, el('summary', {}, 'Artikel bearbeiten'), form);
   details.addEventListener('toggle', () => setEditing(details.open));

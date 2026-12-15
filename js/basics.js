@@ -5,6 +5,10 @@ import * as S from './stock.js';
 
 export const BASIC_LABEL = { ok: 'da', fast_alle: 'fast alle', leer: 'leer' };
 
+// Zählwort pro Artikel; gerechnet wird immer in ganzen/halben Einheiten
+export const UNITS = { packung: ['Packung', 'Packungen'], stueck: ['Stück', 'Stück'], bund: ['Bund', 'Bund'], glas: ['Glas', 'Gläser'], dose: ['Dose', 'Dosen'] };
+export const countWord = (item, n = 1) => (UNITS[item?.count_unit] || UNITS.packung)[n > 1 ? 1 : 0];
+
 // 1,5 → „1½“, 0,5 → „½“
 export const fmtPacks = n => { const w = Math.floor(n), h = n - w >= 0.5; return h ? (w ? `${w}½` : '½') : String(w); };
 

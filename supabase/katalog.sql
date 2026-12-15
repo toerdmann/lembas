@@ -14,10 +14,11 @@ from (values
 ) as c(name, emoji, sort)
 on conflict (household_id, name) do nothing;
 
--- Artikel: Name, Aliase, Kategorie, Emoji, Lagerort, Tracking, Haltbarkeit (Tage), Packungsgröße, Einheit
-insert into public.item (household_id, name, aliases, category_id, emoji, location, tracking, shelf_life_days, pack_size, pack_unit, basic_status)
+-- Artikel: Name, Aliase, Kategorie, Emoji, Lagerort, Tracking, Haltbarkeit (Tage), Packungsgröße, Einheit.
+-- Zählwort (Stück, Bund, Glas, Dose) steht unten in zaehlwort; alles andere wird in Packungen gezählt.
+insert into public.item (household_id, name, aliases, category_id, emoji, location, tracking, shelf_life_days, pack_size, pack_unit, basic_status, count_unit)
 select '00000000-0000-0000-0000-000000000001', i.name, i.aliases, c.id, i.emoji, i.location, i.tracking, i.days, i.size, i.unit,
-       case when i.tracking = 'basic' then 'ok' end
+       case when i.tracking = 'basic' then 'ok' end, coalesce(w.unit, 'packung')
 from (values
   -- Protein (Lieblingsprodukte)
   ('Räuchertofu',          '{Tofu geräuchert,Edeka Räuchertofu,Smoked Tofu}'::text[], 'Protein', '🟫', 'kuehlschrank', 'frisch', 21, 350::numeric, 'g'),
@@ -147,4 +148,33 @@ from (values
   ('Alufolie',             '{Backpapier}',                   'Haushalt/Non-Food', '🧻', 'vorrat', 'nicht_tracken', null, null, null)
 ) as i(name, aliases, category, emoji, location, tracking, days, size, unit)
 join public.category c on c.household_id = '00000000-0000-0000-0000-000000000001' and c.name = i.category
+left join (values
+  ('Paprika', 'stueck'),
+  ('Salat', 'stueck'),
+  ('Brokkoli', 'stueck'),
+  ('Blumenkohl', 'stueck'),
+  ('Zucchini', 'stueck'),
+  ('Gurke', 'stueck'),
+  ('Kohlrabi', 'stueck'),
+  ('Lauch', 'stueck'),
+  ('Avocado', 'stueck'),
+  ('Kürbis', 'stueck'),
+  ('Süßkartoffeln', 'stueck'),
+  ('Sellerie', 'stueck'),
+  ('Zitronen', 'stueck'),
+  ('Bananen', 'stueck'),
+  ('Äpfel', 'stueck'),
+  ('Brötchen', 'stueck'),
+  ('Brot', 'stueck'),
+  ('Frühlingszwiebeln', 'bund'),
+  ('Preiselbeeren', 'glas'),
+  ('Erdnussbutter', 'glas'),
+  ('Rotkohl', 'glas'),
+  ('Gehackte Tomaten', 'dose'),
+  ('Kichererbsen', 'dose'),
+  ('Kidneybohnen', 'dose'),
+  ('Weiße Bohnen', 'dose'),
+  ('Mais', 'dose'),
+  ('Kokosmilch', 'dose')
+) as w(name, unit) on w.name = i.name
 on conflict (household_id, name) do nothing;

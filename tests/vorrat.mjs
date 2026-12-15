@@ -16,7 +16,7 @@ const fixtures = {
     { id: C.tk, name: 'TK', emoji: '❄️', sort: 100 }, { id: C.haus, name: 'Haushalt/Non-Food', emoji: '🧻', sort: 140 }],
   item: [
     { id: 'i-tofu', name: 'Räuchertofu', aliases: ['Tofu geräuchert'], category_id: C.prot, emoji: '🟫', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 21, archived: false },
-    { id: 'i-paprika', name: 'Paprika', aliases: [], category_id: C.gem, emoji: '🫑', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 7, archived: false },
+    { id: 'i-paprika', name: 'Paprika', aliases: [], category_id: C.gem, emoji: '🫑', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 7, count_unit: 'stueck', archived: false },
     { id: 'i-rucola', name: 'Rucola', aliases: ['Rauke'], category_id: C.gem, emoji: '🥬', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 3, archived: false },
     { id: 'i-nudeln', name: 'Nudeln', aliases: ['Pasta'], category_id: C.nud, emoji: '🍝', location: 'vorrat', tracking: 'vorrat', archived: false },
     { id: 'i-salz', name: 'Salz', aliases: [], category_id: C.gew, emoji: '🧂', location: 'vorrat', tracking: 'basic', basic_status: 'ok', archived: false },
@@ -57,6 +57,7 @@ await page.locator('.filters [aria-label=Lagerort] button', { hasText: 'Alle' })
 /* ---------- Schnelleingabe: unscharfe Suche, +, Datums-Chips ---------- */
 await page.fill('#q', 'räuch');
 await page.waitForSelector('#hits');
+ok(await page.locator('#clearQ').isVisible(), 'Mit Text im Suchfeld erscheint das ×');
 ok(await row('i-tofu', '#hits').count() === 1, '„räuch“ findet Räuchertofu');
 await page.fill('#q', 'geraeuchert');
 ok(await until(() => document.querySelector('#hits li[data-item="i-tofu"]'), 'Alias'), 'Alias-Suche „geraeuchert“ findet Räuchertofu');
@@ -77,7 +78,7 @@ await h.shot('m2-3-neu');
 await page.click('#createGo');
 ok(await waitDb(() => db.item.some(i => i.name === 'Hafermilch' && i.category_id === C.drink) && db.stock.some(s => db.item.find(i => i.id === s.item_id)?.name === 'Hafermilch'), 'Hafermilch'),
   'Hafermilch angelegt und 1 Packung eingebucht');
-ok(await page.inputValue('#q') === '', 'Suchfeld ist danach wieder leer');
+ok(await page.inputValue('#q') === '' && await page.locator('#clearQ').isHidden(), 'Suchfeld ist danach wieder leer, × verschwindet');
 
 /* ---------- Basics: 1× fast alle, 2× leer → Einkaufsliste ---------- */
 await page.locator('#sec-basics [data-item="i-salz"]').click();
@@ -125,11 +126,22 @@ await page.locator('#itemSheet summary').click();
 await page.locator('#itemSheet input[aria-label="Aliase"]').fill('Spitzpaprika, Peperoni');
 await page.locator('#itemSheet button[type=submit]').click();
 ok(await waitDb(() => JSON.stringify(db.item.find(i => i.id === 'i-paprika').aliases) === '["Spitzpaprika","Peperoni"]', 'Aliase'), 'Sheet: Aliase gespeichert');
+// Bei offenem Formular: + Packung muss sofort sichtbar werden, Eingaben bleiben stehen
+ok(await page.locator('#addBatch').textContent() === '+ Stück', 'Paprika zählt in Stück: Knopf „+ Stück“');
+await page.locator('#itemSheet summary').click();
+await page.locator('#itemSheet input[aria-label="Name"]').fill('Paprika rot');
+await page.click('#addBatch');
+ok(await until(() => /Im Vorrat: 2½ Stück/.test(document.querySelector('#itemSheet .section-title')?.textContent), 'Sheet live'), 'Sheet: „+ Stück“ bei offenem Bearbeiten sofort sichtbar (2½ Stück)');
+ok(await page.locator('#itemSheet details').getAttribute('open') !== null && await page.locator('#itemSheet input[aria-label="Name"]').inputValue() === 'Paprika rot',
+  'Sheet: Bearbeiten bleibt offen, Eingabe bleibt stehen');
 await page.keyboard.press('Escape');
 await page.waitForSelector('#itemSheet', { state: 'detached' });
+ok(db.item.find(i => i.id === 'i-paprika').name === 'Paprika', 'Ungespeicherte Eingabe wird beim Schließen verworfen');
 await page.fill('#q', 'peperon');
 ok(await until(() => document.querySelector('#hits li[data-item="i-paprika"]'), 'neuer Alias'), 'Neuer Alias ist sofort suchbar');
-await page.fill('#q', '');
+await page.click('#clearQ');
+ok(await page.inputValue('#q') === '' && await page.locator('#clearQ').isHidden() && await page.locator('#stockList').isVisible()
+  && await page.evaluate(() => document.activeElement?.id === 'q'), '× leert die Suche, Liste wieder da, Fokus bleibt im Feld');
 
 /* ---------- Realtime: Sarah bucht auf ihrem Handy ---------- */
 h.remote('stock', 'INSERT', { id: 's-sarah', item_id: 'i-tofu', packs: 1, expires_on: day(2), frozen: false, days_left_at_freeze: null });
@@ -139,6 +151,32 @@ h.remote('stock', 'DELETE', { id: 's-sarah' });
 ok(await until(() => document.querySelector('#stockList li[data-item="i-tofu"] .count')?.textContent === '1', 'Realtime delete'), 'Realtime: Löschen kommt auch an');
 
 ok(!/\bnull\b|undefined|NaN/.test(await page.locator('#view').innerText()), 'Kein „null“/„undefined“ im sichtbaren Text');
+
+/* ---------- Katalog unter Mehr ---------- */
+await h.openTab('mehr', 'Mehr');
+ok((await page.locator('#view').textContent()).includes('9 Artikel in 8 Kategorien'), 'Mehr: Katalog-Karte zählt Artikel und Kategorien');
+await page.click('#catalogBtn');
+await page.waitForFunction(() => document.querySelector('#viewTitle').textContent === 'Katalog');
+ok(await page.locator('#tabbar button[data-tab="mehr"]').getAttribute('aria-current') === 'page', 'Katalog: Tab „Mehr“ bleibt markiert');
+ok(await page.locator('[data-cat="c-prot"] li[data-item="i-tofu"]').count() === 1 && await page.locator('[data-cat="c-gew"] li.item-row').count() === 2,
+  'Katalog: nach Kategorie gruppiert (Protein: Räuchertofu, Gewürze: 2 Basics), auch ohne Vorrat');
+await h.shot('m2-6-katalog');
+await page.fill('#katQ', 'kuechen');
+ok(await page.locator('#katList li.item-row').count() === 1, 'Katalog-Filter findet „Küchentücher“ über „kuechen“');
+await page.fill('#katQ', '');
+await page.locator('li[data-item="i-nudeln"] .item-main').click();
+await page.waitForSelector('#itemSheet[open]');
+await page.locator('#itemSheet summary').click();
+await page.locator('#itemSheet select[aria-label="Zählen in"]').selectOption('dose');
+await page.locator('#itemSheet button[type=submit]').click();
+ok(await waitDb(() => db.item.find(i => i.id === 'i-nudeln').count_unit === 'dose', 'Zählwort'), 'Zählwort im Sheet umstellbar (Nudeln → Dose)');
+ok(await until(() => document.querySelector('#addBatch')?.textContent === '+ Dose' && /2 Dosen/.test(document.querySelector('#itemSheet .section-title').textContent), 'Dosen'),
+  'Sheet zeigt danach „+ Dose“ und „2 Dosen“');
+await page.keyboard.press('Escape');
+ok(await until(() => document.querySelector('li[data-item="i-nudeln"] .item-sub')?.textContent.includes('in Dosen'), 'Katalogzeile'), 'Katalogzeile zeigt „in Dosen“');
+await page.click('a.back');
+await page.waitForFunction(() => document.querySelector('#viewTitle').textContent === 'Mehr');
+ok(true, '„‹ Mehr“ führt zurück');
 const errs = h.errors.filter(e => !/WebSocket/.test(e));
 ok(errs.length === 0, 'Keine Konsolenfehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await h.close();

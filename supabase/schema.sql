@@ -84,12 +84,17 @@ create table if not exists public.item (
   pack_size       numeric check (pack_size > 0),
   pack_unit       text check (pack_unit in ('g', 'ml', 'stk')),
   basic_status    text check (basic_status in ('ok', 'fast_alle', 'leer')),
+  count_unit      text not null default 'packung' check (count_unit in ('packung', 'stueck', 'bund', 'glas', 'dose')),
   archived        boolean not null default false,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   check (basic_status is null or tracking = 'basic'),
   unique (household_id, name)
 );
+
+-- Zählwort (M2): gezählt wird weiter in ganzen/halben Einheiten, nur das Wort ändert sich (2 Stück Paprika, 1 Bund).
+alter table public.item add column if not exists count_unit text not null default 'packung'
+  check (count_unit in ('packung', 'stueck', 'bund', 'glas', 'dose'));
 
 -- Bestand in Chargen. Tiefkühlen pausiert die Haltbarkeit:
 -- beim Einfrieren days_left_at_freeze merken, beim Auftauen expires_on = heute + days_left_at_freeze.

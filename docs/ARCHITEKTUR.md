@@ -18,22 +18,24 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `js/ledger.js` | Führt `ops` aus, schreibt `event_log` (eine `batch_id` pro Aktion), Rückgängig, Toast mit „Rückgängig“. |
 | `js/search.js` | Unscharfe Suche (Umlaute, Tippfehler, Aliase) und Vorschlag für Kategorie/Tracking neuer Artikel. |
 | `js/dates.js` | Datumshelfer, Ampel (≤1 Tag rot, ≤3 bernstein). |
-| `js/basics.js` | Basics-Chips (da → fast alle → leer) und Packungsanzeige; auch für Kochmodus/„Gekocht“ gedacht. |
+| `js/basics.js` | Basics-Chips (da → fast alle → leer), Packungsanzeige (½) und Zählwort pro Artikel (Packung/Stück/Bund/Glas/Dose). |
+| `js/views/katalog.js` | Katalog unter Mehr: alle Artikel nach Kategorie, Filter, Tipp öffnet das Artikel-Sheet. |
 | `js/itemsheet.js` | Artikel-Sheet: Chargen (½-Schritte, Datum, Einfrieren/Auftauen), Katalogfelder bearbeiten. |
 | `js/auth.js` | Login (Mail + Passwort), `claim_member`, letzter Mitglieds-Eintrag im Gerät (Offline-Start), Abmelden, Passwort ändern. |
 | `js/sb.js` | Supabase-Client, Tabellenliste, Verbindungsprüfung (Grants/RLS). |
-| `js/nav.js` | Bottom-Navigation, Bereich im Hash (`#plan`). |
+| `js/nav.js` | Bottom-Navigation, Bereich im Hash (`#plan`). Unterseiten ohne eigenen Tab (`SUBPAGES`, z. B. `#katalog` unter Mehr). |
 | `js/ui.js` | DOM-Helfer (`$`, `el`, `toast`, `showScreen`, `load`/`save`). |
 | `js/views/*.js` | Ein Modul pro Bereich mit `render(root, ctx)`. |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS und Grants, mehrfach ausführbar. Mail-Platzhalter `__TOBI_EMAIL__`, `__SARAH_EMAIL__`. |
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
+| `supabase/update_zaehlwort.sql` | Nachtrag für bestehende Datenbanken: Spalte `item.count_unit` + Zählwörter für den Startkatalog. |
 | `supabase/check.sql` | Prüfabfrage nach dem Setup (RLS an, Grants da, anonym gesperrt, Mitglieder, Realtime). |
 | `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat). |
 
 ## Datenmodell (Kurzfassung)
 Alle Tabellen hängen an `household_id` (Standardwert `my_household()`), RLS: nur der eigene Haushalt.
 - `household`, `member` (Gästeliste; `claim_member()` verknüpft per Mail-Adresse beim Login)
-- `category` (sort = Laufweg im Laden), `item` (Katalog: Aliase, Lagerort, Tracking-Klasse frisch/vorrat/basic/nicht_tracken, Haltbarkeit, Packungsgröße, Basic-Status)
+- `category` (sort = Laufweg im Laden), `item` (Katalog: Aliase, Lagerort, Tracking-Klasse frisch/vorrat/basic/nicht_tracken, Haltbarkeit, Packungsgröße, Basic-Status, Zählwort `count_unit` – nur Anzeige, gerechnet wird in ganzen/halben Einheiten)
 - `stock` (Chargen: Packungen in 0,5er-Schritten, Ablaufdatum, TK pausiert über `days_left_at_freeze`)
 - `recipe`, `recipe_step`, `recipe_ingredient` (Artikel ODER Kategorie-Slot; `reviewed=false` = ungeprüft)
 - `fixed_slot` (Wochentag ISO 1–7, alle n Wochen ab `anchor_date`), `plan_entry` (kochen/reste/fertig/nicht_kochen, Status, Abweichungen pro Person)

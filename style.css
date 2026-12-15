@@ -120,7 +120,13 @@ main { padding: 8px 20px calc(var(--tabbar) + 32px + env(safe-area-inset-bottom)
 .stack-lg { display: grid; gap: 22px; }
 .section-title { font-size: .8rem; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .quick { position: sticky; top: env(safe-area-inset-top); z-index: 5; padding-top: 4px; background: var(--bg); }
-.quick input { box-shadow: 0 1px 0 var(--line); }
+.quick input { box-shadow: 0 1px 0 var(--line); padding-right: 52px; }
+.quick input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.clear-q {
+  position: absolute; right: 6px; top: calc(4px + (var(--tap) - 36px) / 2); width: 36px; height: 36px; border-radius: 50%;
+  border: 0; background: var(--line); color: var(--fg); font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.clear-q[hidden] { display: none; }
 
 .item-list { padding: 4px 16px; gap: 0; }
 .item-list li { display: block; padding: 0; }
@@ -195,3 +201,5 @@ dialog.sheet::backdrop { background: rgba(10, 14, 11, .4); }
 .field { display: grid; gap: 4px; }
 .toast { display: flex; align-items: center; gap: 14px; }
 .toast-action { background: none; border: 0; color: var(--accent-soft); font-weight: 700; cursor: pointer; padding: 6px 0; }
+.back { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--tap); margin: -14px 0 -10px; justify-self: start; }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }

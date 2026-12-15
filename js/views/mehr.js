@@ -1,11 +1,20 @@
-// Mehr: Konto, Verbindungsprüfung, Version. (Export, Katalog und Fixtermine folgen in späteren Meilensteinen.)
+// Mehr: Katalog, Konto, Verbindungsprüfung, Version. (Export und Fixtermine folgen in späteren Meilensteinen.)
 import { el, toast } from '../ui.js';
 import { checkConnection } from '../sb.js';
 import { logout, changePassword } from '../auth.js';
 import { VERSION } from '../version.js';
+import { state } from '../store.js';
 
 export function render(root, ctx) {
-  root.append(accountCard(ctx), connectionCard(), el('p', { class: 'muted', style: 'text-align:center;font-size:.85rem' }, 'Version ' + VERSION));
+  root.append(catalogCard(), accountCard(ctx), connectionCard(), el('p', { class: 'muted', style: 'text-align:center;font-size:.85rem' }, 'Version ' + VERSION));
+}
+
+function catalogCard() {
+  const n = state.items.filter(i => !i.archived).length;
+  return el('section', { class: 'card' },
+    el('h2', {}, 'Katalog'),
+    el('p', { class: 'muted' }, state.loaded ? `${n} Artikel in ${state.categories.length} Kategorien – ansehen und bearbeiten.` : 'Alle Artikel nach Kategorie – ansehen und bearbeiten.'),
+    el('a', { class: 'btn', href: '#katalog', id: 'catalogBtn' }, 'Katalog öffnen'));
 }
 
 function accountCard(ctx) {

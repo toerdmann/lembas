@@ -9,6 +9,7 @@ const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 
   .replace('__TOBI_EMAIL__', 'tobi@example.com').replace('__SARAH_EMAIL__', 'sarah@example.com');
 const check = readFileSync(new URL('../supabase/check.sql', import.meta.url), 'utf8');
 const katalog = readFileSync(new URL('../supabase/katalog.sql', import.meta.url), 'utf8');
+const zaehlwort = readFileSync(new URL('../supabase/update_zaehlwort.sql', import.meta.url), 'utf8');
 
 const TOBI = { sub: '11111111-1111-1111-1111-111111111111', email: 'Tobi@Example.com' };
 const SARAH = { sub: '22222222-2222-2222-2222-222222222222', email: 'sarah@example.com' };
@@ -128,6 +129,17 @@ ok(items.n > 100 && items.n === items.c, `Startkatalog: ${items.n} Artikel, alle
 ok(items.b === items.bt, 'Startkatalog: alle Basics starten mit Status ok');
 ok((await db.query(`select aliases from item where name = 'Räuchertofu'`)).rows[0].aliases.length === 1, 'Startkatalog überschreibt vorhandene Artikel nicht');
 ok((await db.query(`select count(*)::int n from item where tracking = 'frisch' and shelf_life_days is null`)).rows[0].n === 0, 'Startkatalog: jeder Frischartikel hat eine Haltbarkeit');
+const unitOf = async n => (await db.query(`select count_unit from item where name = $1`, [n])).rows[0]?.count_unit;
+ok(await unitOf('Paprika') === 'stueck' && await unitOf('Frühlingszwiebeln') === 'bund' && await unitOf('Kokosmilch') === 'dose' && await unitOf('Nudeln') === 'packung',
+  'Startkatalog: Zählwörter (Paprika Stück, Frühlingszwiebeln Bund, Kokosmilch Dose, Nudeln Packung)');
+// Nachtrag für schon eingespielte Kataloge: alles auf Packung zurück, dann update_zaehlwort.sql (zweimal)
+await db.exec(`update item set count_unit = 'packung'`);
+await db.exec(zaehlwort);
+await db.exec(zaehlwort);
+const names = [...zaehlwort.matchAll(/\('([^']+)', '(stueck|bund|glas|dose)'\)/g)];
+const set = (await db.query(`select count(*)::int n from item where count_unit <> 'packung'`)).rows[0].n;
+ok(names.length > 20 && set === names.length, `Nachtrag Zählwort: alle ${names.length} Namen gibt es im Katalog und sie sind gesetzt (${set})`);
+await rejects(() => db.exec(`update item set count_unit = 'kilo' where name = 'Paprika'`), 'Zählwort: nur Packung/Stück/Bund/Glas/Dose erlaubt');
 
 if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
 console.log('\nSchema-Test bestanden');

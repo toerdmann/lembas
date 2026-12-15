@@ -6,7 +6,7 @@ import * as S from '../stock.js';
 import { search, suggestFor, norm } from '../search.js';
 import { addDays, today, urgency, expiryLabel, fmt } from '../dates.js';
 import { openItem } from '../itemsheet.js';
-import { BASIC_LABEL, tapBasic, fmtPacks } from '../basics.js';
+import { BASIC_LABEL, tapBasic, fmtPacks, countWord } from '../basics.js';
 import { emptyState } from './empty.js';
 
 const UI_KEY = 'lembas.ui.vorrat';
@@ -22,12 +22,15 @@ export function render(root) {
   input.value = ui.query;
   const results = el('div', { id: 'results' });
   const list = el('div', { id: 'stockList', class: 'stack-lg' });
-  const clear = () => { input.value = ui.query = ''; redraw(); };
+  // × löscht die ganze Zeile; Fokus bleibt im Feld, damit man gleich weitertippen kann
+  const clearBtn = el('button', { type: 'button', class: 'clear-q', id: 'clearQ', 'aria-label': 'Suche löschen',
+    onpointerdown: e => e.preventDefault(), onclick: () => { clear(); input.focus(); } }, '×');
+  const clear = () => { input.value = ui.query = ''; ui.creating = null; redraw(); };
   input.addEventListener('input', () => { ui.query = input.value; ui.creating = null; redraw(); });
   input.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); });
-  root.append(el('div', { class: 'quick' }, input), results, list);
+  root.append(el('div', { class: 'quick' }, input, clearBtn), results, list);
 
-  redraw = () => { drawResults(results, clear); drawList(list); };
+  redraw = () => { clearBtn.hidden = !ui.query; drawResults(results, clear); drawList(list); };
   redraw();
   const off = onChange(() => redraw());
   return () => { off(); redraw = () => {}; };
@@ -65,9 +68,9 @@ function controls(item, n) {
       : el('button', { type: 'button', class: 'chip', onclick: () => act('einkauf_manuell', S.planShopping(item, state.shopping), `${item.name} auf die Liste`) }, 'Auf die Liste');
   }
   return el('span', { class: 'stepper' },
-    el('button', { type: 'button', class: 'round', 'aria-label': `${item.name} eine Packung weniger`, disabled: !n, onclick: () => minus(item) }, '−'),
+    el('button', { type: 'button', class: 'round', 'aria-label': `${item.name}: 1 ${countWord(item)} weniger`, disabled: !n, onclick: () => minus(item) }, '−'),
     el('span', { class: 'count' }, fmtPacks(n)),
-    el('button', { type: 'button', class: 'round plus', 'aria-label': `${item.name} eine Packung mehr`, onclick: () => plus(item) }, '+'));
+    el('button', { type: 'button', class: 'round plus', 'aria-label': `${item.name}: 1 ${countWord(item)} mehr`, onclick: () => plus(item) }, '+'));
 }
 
 async function plus(item) {
@@ -142,7 +145,7 @@ function createRow(q, clear) {
     if (added) ops.push(...added.ops);
     if (item.tracking === 'nicht_tracken') ops.push(...S.planShopping(item, state.shopping));
     const msg = item.tracking === 'nicht_tracken' ? `${item.name} angelegt und auf die Liste`
-      : item.tracking === 'basic' ? `${item.name} angelegt` : `${item.name} angelegt · 1 Packung`;
+      : item.tracking === 'basic' ? `${item.name} angelegt` : `${item.name} angelegt · 1 ${countWord(item)}`;
     if (!await act('artikel_neu', ops, msg)) return;
     ui.creating = null;
     ui.justAdded = added && item.tracking === 'frisch' ? { itemId: item.id, batchId: added.batchId, merged: false } : null;
