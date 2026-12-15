@@ -28,6 +28,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Kein Zoom per Doppeltipp (fühlt sich in der Homescreen-App falsch an); gilt für alles darunter */
+html { touch-action: manipulation; }
 body {
   background: var(--bg); color: var(--fg);
   font: 17px/1.45 var(--font);

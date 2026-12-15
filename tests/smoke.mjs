@@ -47,6 +47,8 @@ await page.click('#loginBtn');
 await page.waitForSelector('#app:not([hidden])');
 ok(await page.locator('#viewTitle').textContent() === 'Vorrat', 'Nach dem Login startet die App im Vorrat');
 ok(await page.locator('#tabbar button').count() === 5, 'Bottom-Navigation hat 5 Bereiche');
+ok(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction) === 'manipulation'
+  && (await page.locator('meta[name=viewport]').getAttribute('content')).includes('maximum-scale=1'), 'Kein Zoom per Doppeltipp');
 
 for (const [id, title] of [['plan', 'Plan'], ['kochen', 'Kochen'], ['einkaufen', 'Einkaufen'], ['mehr', 'Mehr']]) {
   await h.openTab(id, title);

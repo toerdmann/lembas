@@ -2,7 +2,7 @@
 // App-Dateien: erst Netz (mit Revalidierung, max. 3 s), sonst Cache → Updates kommen sofort an, offline startet die App trotzdem.
 // supabase-js vom CDN: Cache zuerst (Adresse enthält die feste Version). Supabase-API: nie cachen.
 // CACHE wird von scripts/bump.sh gesetzt; jede neue Version legt einen neuen Cache an und räumt alte weg.
-const CACHE = 'lembas-202612150643';
+const CACHE = 'lembas-202612150648';
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'];
 // Alle App-Dateien (tests/smoke.mjs prüft, dass die Liste vollständig ist)
 const APP = [
