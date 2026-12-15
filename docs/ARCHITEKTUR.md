@@ -63,6 +63,7 @@ Vorrat und Gerichte sind online-only; ohne Netz zeigen sie einen Hinweis.
 Timer im Kochmodus laufen nur, solange die App offen ist (iOS stoppt Web-Apps im Hintergrund); der Ton braucht einen Tipp zum Freischalten – der Tipp auf die Zeit reicht.
 
 ## Stolperfallen
+- SQL für Tobi in die Zwischenablage nur mit `LANG=en_US.UTF-8 pbcopy` – ohne UTF-8-Locale macht pbcopy aus „ü“ „√º“ und aus „°“ „¬∞“.
 - `replaceChildren(null)` schreibt „null“ als Text – nur `el()` filtert leere Kinder, sonst `.filter(Boolean)`.
 - iOS-Homescreen-Apps haben eigenen Speicher (getrennt von Safari) → kein Magic Link, Session liegt in `localStorage` (`lembas.auth`).
 - Supabase verschickt im Gratis-Tarif nur wenige Mails pro Stunde → Konten legt Tobi im Dashboard an.

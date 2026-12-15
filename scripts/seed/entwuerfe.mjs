@@ -11,24 +11,30 @@ export const EXTRA_ITEMS = [
   { name: 'Tortilla-Chips', category: 'Snacks', emoji: '🌽', location: 'vorrat', tracking: 'vorrat', days: null, count: 'packung' },
   { name: 'Getrocknete Tomaten', category: 'Konserven & Vorrat', emoji: '🍅', location: 'vorrat', tracking: 'vorrat', days: null, count: 'glas' },
   { name: 'Gewürzgurken', category: 'Konserven & Vorrat', emoji: '🥒', location: 'vorrat', tracking: 'vorrat', days: null, count: 'glas' },
-  { name: 'Bratensoße', category: 'Gewürze & Basics', emoji: '🍲', location: 'vorrat', tracking: 'basic', days: null, count: 'packung' }
+  { name: 'Bratensoße', category: 'Gewürze & Basics', emoji: '🍲', location: 'vorrat', tracking: 'basic', days: null, count: 'packung' },
+  // Pizzateig macht Tobi jeden Freitag selbst
+  { name: 'Mehl Tipo 00', category: 'Gewürze & Basics', emoji: '🌾', location: 'vorrat', tracking: 'basic', days: null, count: 'packung' },
+  { name: 'Hefe', category: 'Gewürze & Basics', emoji: '🫧', location: 'vorrat', tracking: 'basic', days: null, count: 'packung' },
+  { name: 'Wasser', category: 'Gewürze & Basics', emoji: '💧', location: 'vorrat', tracking: 'nicht_tracken', days: null, count: 'packung' }
 ];
 
 const E = 'Entwurf aus dem Import – bitte auf eure Version anpassen.';
 
 export const DRAFTS = [
   {
-    name: 'Pizza', minutes: 40, tags: ['vegetarisch'], note: E + ' Freitag ist Pizzatag.',
+    name: 'Pizza', minutes: 40, tags: ['vegetarisch'], note: E + ' Freitag ist Pizzatag. Teig selbst gemacht.',
     steps: [
-      'Ofen auf 250 °C vorheizen. Pizzateig ausrollen und aufs Blech legen.',
+      'Teig: Mehl, Wasser, Hefe und eine Prise Salz verkneten, etwa 10 Min kneten, bis er glatt ist. Zugedeckt gehen lassen, mind. 2 Std.',
+      'Ofen auf 250 °C vorheizen. Teig halbieren, dünn ausrollen und aufs Blech legen.',
       'Passierte Tomaten mit Salz, Oregano und etwas Olivenöl verrühren und auf dem Teig verteilen.',
       'Mozzarella zupfen, Belag nach Wunsch verteilen (Tobi: + Salami).',
       'Etwa 12 Min backen, bis der Rand goldbraun ist.'
     ],
     ingredients: [
-      ['Pizzateig', 1, 'Packung', 1], ['Passierte Tomaten', 200, 'g', 2], ['Oregano', 1, 'TL', 2], ['Olivenöl', 1, 'EL', 2], ['Salz', 1, 'Prise', 2],
-      ['Mozzarella', 2, 'Stk', 3], ['Champignons', 100, 'g', 3, { optional: true }], ['Paprika', 1, 'Stk', 3, { optional: true }],
-      ['Salami', 40, 'g', 3, { optional: true, note: 'für Tobi' }]
+      ['Mehl Tipo 00', 250, 'g', 1], ['Wasser', 160, 'ml', 1], ['Hefe', 3, 'g', 1], ['Salz', 1, 'Prise', 1],
+      ['Passierte Tomaten', 200, 'g', 3], ['Oregano', 1, 'TL', 3], ['Olivenöl', 1, 'EL', 3],
+      ['Mozzarella', 2, 'Stk', 4], ['Champignons', 100, 'g', 4, { optional: true }], ['Paprika', 1, 'Stk', 4, { optional: true }],
+      ['Salami', 40, 'g', 4, { optional: true, note: 'für Tobi' }]
     ]
   },
   {
@@ -98,7 +104,7 @@ export const DRAFTS = [
     ]
   },
   {
-    name: 'Schnitzel', minutes: 40, tags: ['vegetarisch'], note: E + ' Meist sonntags; Beilagen wechseln (Püree, Kartoffeln, Knödel).',
+    name: 'Schnitzel', minutes: 40, tags: ['vegetarisch'], note: E + ' Gern am Sonntag, aber kein fester Termin. Beilagen wechseln (Püree, Kartoffeln, Knödel).',
     steps: [
       'Kartoffeln schälen und in Salzwasser ca. 20 Min weich kochen.',
       'Kohlrabi schälen, in Stifte schneiden und 8 Min garen. Mit Margarine, Soja-Drink und etwas Speisestärke zu einer hellen Soße binden.',
