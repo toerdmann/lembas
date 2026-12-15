@@ -1,7 +1,8 @@
-// LEMBAS – Logik-Test (ohne Browser): Suche, Vorschläge, Datum, Vorratsbuchungen
+// LEMBAS – Logik-Test (ohne Browser): Suche, Vorschläge, Datum, Vorratsbuchungen, Rezepte
 import { search, suggestFor, norm } from '../js/search.js';
 import { today, addDays, urgency, expiryLabel } from '../js/dates.js';
 import * as S from '../js/stock.js';
+import * as R from '../js/recipes.js';
 
 let failed = 0;
 const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FAIL ') + msg); if (!cond) failed++; };
@@ -96,6 +97,71 @@ ok(S.planShopping(items[5], [{ item_id: 'nudeln', source: 'manuell' }]).length =
 const n = S.planNewItem({ name: 'Fenchel', category_id: 'c-gem', tracking: 'basic' }).after;
 ok(n.id && n.basic_status === 'ok', 'Neuer Basic startet mit „ok“');
 ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === null, 'Tracking von basic weg → Basic-Status leer');
+
+
+/* ---------- Rezepte ---------- */
+{
+  const its = [
+    { id: 'tofu', name: 'Tofu', category_id: 'c-prot', tracking: 'frisch' },
+    { id: 'hack', name: 'Hack', category_id: 'c-prot', tracking: 'frisch' },
+    { id: 'reis', name: 'Reis', category_id: 'c-kons', tracking: 'vorrat' },
+    { id: 'salz', name: 'Salz', category_id: 'c-gew', tracking: 'basic', basic_status: 'fast_alle' },
+    { id: 'oel', name: 'Öl', category_id: 'c-gew', tracking: 'basic', basic_status: 'leer' },
+    { id: 'tuch', name: 'Tücher', category_id: 'c-haus', tracking: 'nicht_tracken' }
+  ];
+  const stock = [{ id: 'b1', item_id: 'hack', packs: 1 }, { id: 'b2', item_id: 'reis', packs: 0.5 }];
+  const rec = { id: 'r1', name: 'Bowl', servings: 2, tags: ['vegan'], aliases: ['Schüssel'] };
+  const rec2 = { id: 'r2', name: 'Suppe', servings: 2, tags: [], aliases: [], reviewed: true };
+  const ingredients = [
+    { id: 'g1', recipe_id: 'r1', category_id: 'c-prot', pos: 0 },
+    { id: 'g2', recipe_id: 'r1', item_id: 'reis', pos: 1, amount: 150, unit: 'g' },
+    { id: 'g3', recipe_id: 'r1', item_id: 'salz', pos: 2 },
+    { id: 'g4', recipe_id: 'r1', item_id: 'oel', pos: 3, optional: true },
+    { id: 'g5', recipe_id: 'r2', item_id: 'tofu', pos: 0 }
+  ];
+  const plan = [
+    { recipe_id: 'r1', status: 'gegessen', kind: 'kochen', date: addDays(T, -40) },
+    { recipe_id: 'r1', status: 'gegessen', kind: 'kochen', date: addDays(T, -3) },
+    { recipe_id: 'r1', status: 'gegessen', kind: 'reste', date: addDays(T, -2) },
+    { recipe_id: 'r2', status: 'geplant', kind: 'kochen', date: addDays(T, 2) }
+  ];
+  const data = { items: its, stock, categories: cats, ingredients, steps: [], recipes: [rec, rec2], plan };
+  const a = R.availability(rec, data);
+  ok(a.list[0].status === 'da' && a.list[0].via.id === 'hack', 'Kategorie-Slot „Protein“ ist durch Hack erfüllt');
+  ok(a.list[1].status === 'da' && a.list[2].status === 'knapp', 'Halbe Packung Reis = da; Basic „fast alle“ = knapp, aber kochbar');
+  ok(a.cookable && a.missing.length === 0, 'Optionale Zutat (Öl leer) verhindert „kochbar“ nicht');
+  ok(!R.availability(rec2, data).cookable && R.availability(rec2, data).missing[0].item.id === 'tofu', 'Suppe: Tofu fehlt → nicht kochbar');
+  ok(R.itemStatus(its[5], stock) === 'da', '„Nur Einkaufsliste“-Artikel gilt als da');
+  const e = R.eaten(rec, plan);
+  ok(e.times === 2 && e.daysAgo === 3, 'Gegessen: 2× (Reste zählen nicht), zuletzt vor 3 Tagen');
+  ok(R.eaten(rec2, plan).last === null && R.eatenLabel(R.eaten(rec2, plan)) === 'noch nie gegessen', 'Nur geplant zählt nicht als gegessen');
+  ok(R.eatenLabel({ times: 5, daysAgo: 21 }) === '5× · zuletzt vor 3 Wochen', 'Label „vor 3 Wochen“');
+  ok(R.fmtAmount(R.scale(150, 3, 2)) === '225' && R.fmtAmount(R.scale(1, 3, 2)) === '1½' && R.fmtAmount(0.25) === '¼' && R.fmtAmount(R.scale(0.5, 1, 2)) === '¼', 'Mengen skalieren (225 g, 1½, ¼)');
+  ok(R.fmtAmount(0.1) === '0,1' && R.fmtAmount(null) === '', 'Kleine Mengen und ohne Menge');
+  const tp = R.timeParts('Ofen vorheizen und ca. 12 Min backen, dann 20–25 Minuten ruhen, 1 Std ziehen.');
+  ok(tp.filter(p => p.minutes).map(p => p.minutes).join() === '12,25,60', 'Zeiten erkennen: 12 Min, 20–25 Minuten (→25), 1 Std (→60)');
+  ok(tp.map(p => p.text).join('') === 'Ofen vorheizen und ca. 12 Min backen, dann 20–25 Minuten ruhen, 1 Std ziehen.', 'Text bleibt beim Zerlegen vollständig');
+  ok(R.timeParts('200 Minze').every(p => !p.minutes), '„Minze“ ist keine Zeit');
+  ok(R.recipeList(data, { cookable: true }).map(x => x.r.id).join() === 'r1', 'Filter „jetzt kochbar“');
+  ok(R.recipeList(data, { longAgo: true }).map(x => x.r.id).join() === 'r2', 'Filter „lange nicht gegessen“ (vor 3 Tagen gegessen fällt raus, nie gegessen bleibt)');
+  ok(R.recipeList(data, { query: 'schüs' }).length === 1 && R.recipeList(data, { query: 'bwol' }).length === 0 && R.recipeList(data, { query: 'bowll' }).length === 1 && R.recipeList(data, { tags: ['vegan'] }).length === 1 && R.recipeList(data, { unreviewed: true }).map(x => x.r.id).join() === 'r1', 'Suche über Alias und mit Tippfehler, Tag-Filter, „ungeprüft“');
+
+  // Speichern: Schritt neu, Zutat an neuen Schritt, eine Zutat weg, Feld geändert
+  const steps = [{ id: 's1', recipe_id: 'r1', pos: 1, text: 'Kochen' }];
+  const draft = {
+    fields: { name: 'Bowl', servings: 3 },
+    steps: [{ id: 's1', text: 'Kochen' }, { text: 'Anrichten' }],
+    ingredients: [{ id: 'g1', category_id: 'c-prot', step: 1 }, { id: 'g2', item_id: 'reis', amount: 150, unit: 'g', step: 0 }, { item_id: 'tofu', amount: 200, unit: 'g', step: 1 }]
+  };
+  const ops = R.planRecipeSave(rec, draft, { steps, ingredients });
+  const kinds = ops.map(o => `${o.table}:${o.before ? (o.after ? 'upd' : 'del') : 'ins'}`);
+  ok(kinds.join() === 'recipe_ingredient:del,recipe_ingredient:del,recipe:upd,recipe_step:ins,recipe_ingredient:upd,recipe_ingredient:upd,recipe_ingredient:ins',
+    'Speichern plant: gelöschte Zutaten zuerst, dann Rezept, neuer Schritt, Zutaten' + ' (' + kinds.join() + ')');
+  const newStep = ops.find(o => o.table === 'recipe_step').after;
+  ok(ops.find(o => o.after?.item_id === 'tofu').after.step_id === newStep.id && newStep.pos === 2, 'Neue Zutat zeigt auf den neuen Schritt');
+  ok(R.planRecipeSave(rec, { fields: { name: 'Bowl' }, steps: [{ id: 's1', text: 'Kochen' }], ingredients: ingredients.filter(i => i.recipe_id === 'r1').map(i => ({ ...i, step: null })) }, { steps, ingredients }).length === 0,
+    'Nichts geändert → keine Buchung');
+}
 
 if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
 console.log('\nLogik-Test bestanden');

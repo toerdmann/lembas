@@ -38,3 +38,18 @@ export const load = (key, fallback = null) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 };
 export const save = (key, val) => localStorage.setItem(key, JSON.stringify(val));
+
+// Suchfeld oben (klebt beim Scrollen) mit ×, das die ganze Zeile löscht. Fokus bleibt im Feld.
+// onInput(wert) bei jeder Änderung; set(wert) setzt von außen (ohne onInput); clear() leert und meldet ''.
+export function searchField({ id, placeholder, label, value = '', onInput }) {
+  const input = el('input', { type: 'search', id, placeholder, enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': label });
+  input.value = value;
+  const btn = el('button', { type: 'button', class: 'clear-q', id: id + 'Clear', 'aria-label': 'Suche löschen',
+    onpointerdown: e => e.preventDefault(), onclick: () => { clear(); input.focus(); } }, '×');
+  const sync = () => { btn.hidden = !input.value; };
+  const clear = () => { input.value = ''; sync(); onInput(''); };
+  input.addEventListener('input', () => { sync(); onInput(input.value); });
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); });
+  sync();
+  return { node: el('div', { class: 'quick' }, input, btn), input, clear, set: v => { input.value = v; sync(); } };
+}

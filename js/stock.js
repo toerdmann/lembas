@@ -78,10 +78,10 @@ export function planBasic(item, status, shopping) {
   return ops;
 }
 
-// Artikel ohne Vorrat (nicht_tracken) oder auf Wunsch: auf die Einkaufsliste
-export function planShopping(item, shopping) {
+// Artikel ohne Vorrat (nicht_tracken) oder auf Wunsch: auf die Einkaufsliste (z. B. „fast alle“ aus dem Kochmodus)
+export function planShopping(item, shopping, source = 'manuell') {
   if (shopping.some(s => s.item_id === item.id && !s.checked_at && !s.confirmed_at)) return [];
-  return [ins('shopping_item', { item_id: item.id, text: null, packs: 1, source: 'manuell' })];
+  return [ins('shopping_item', { item_id: item.id, text: null, packs: 1, source })];
 }
 
 export function planNewItem(fields) {

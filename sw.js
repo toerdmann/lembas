@@ -2,15 +2,15 @@
 // App-Dateien: erst Netz (mit Revalidierung, max. 3 s), sonst Cache → Updates kommen sofort an, offline startet die App trotzdem.
 // supabase-js vom CDN: Cache zuerst (Adresse enthält die feste Version). Supabase-API: nie cachen.
 // CACHE wird von scripts/bump.sh gesetzt; jede neue Version legt einen neuen Cache an und räumt alte weg.
-const CACHE = 'lembas-202612150648';
+const CACHE = 'lembas-202612150730';
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'];
 // Alle App-Dateien (tests/smoke.mjs prüft, dass die Liste vollständig ist)
 const APP = [
   './', 'style.css', 'config.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/ui.js', 'js/sb.js', 'js/auth.js', 'js/nav.js', 'js/version.js',
-  'js/store.js', 'js/ledger.js', 'js/stock.js', 'js/search.js', 'js/dates.js', 'js/basics.js', 'js/itemsheet.js',
-  'js/views/empty.js', 'js/views/vorrat.js', 'js/views/plan.js', 'js/views/kochen.js', 'js/views/einkaufen.js', 'js/views/mehr.js', 'js/views/katalog.js'
+  'js/store.js', 'js/ledger.js', 'js/stock.js', 'js/search.js', 'js/dates.js', 'js/basics.js', 'js/itemsheet.js', 'js/recipes.js',
+  'js/views/empty.js', 'js/views/vorrat.js', 'js/views/plan.js', 'js/views/kochen.js', 'js/views/einkaufen.js', 'js/views/mehr.js', 'js/views/katalog.js', 'js/views/rezept.js', 'js/views/rezepteditor.js', 'js/views/kochmodus.js'
 ];
 
 self.addEventListener('install', e => {

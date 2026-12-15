@@ -57,7 +57,7 @@ await page.locator('.filters [aria-label=Lagerort] button', { hasText: 'Alle' })
 /* ---------- Schnelleingabe: unscharfe Suche, +, Datums-Chips ---------- */
 await page.fill('#q', 'räuch');
 await page.waitForSelector('#hits');
-ok(await page.locator('#clearQ').isVisible(), 'Mit Text im Suchfeld erscheint das ×');
+ok(await page.locator('#qClear').isVisible(), 'Mit Text im Suchfeld erscheint das ×');
 ok(await row('i-tofu', '#hits').count() === 1, '„räuch“ findet Räuchertofu');
 await page.fill('#q', 'geraeuchert');
 ok(await until(() => document.querySelector('#hits li[data-item="i-tofu"]'), 'Alias'), 'Alias-Suche „geraeuchert“ findet Räuchertofu');
@@ -78,7 +78,7 @@ await h.shot('m2-3-neu');
 await page.click('#createGo');
 ok(await waitDb(() => db.item.some(i => i.name === 'Hafermilch' && i.category_id === C.drink) && db.stock.some(s => db.item.find(i => i.id === s.item_id)?.name === 'Hafermilch'), 'Hafermilch'),
   'Hafermilch angelegt und 1 Packung eingebucht');
-ok(await page.inputValue('#q') === '' && await page.locator('#clearQ').isHidden(), 'Suchfeld ist danach wieder leer, × verschwindet');
+ok(await page.inputValue('#q') === '' && await page.locator('#qClear').isHidden(), 'Suchfeld ist danach wieder leer, × verschwindet');
 
 /* ---------- Basics: 1× fast alle, 2× leer → Einkaufsliste ---------- */
 await page.locator('#sec-basics [data-item="i-salz"]').click();
@@ -139,8 +139,8 @@ await page.waitForSelector('#itemSheet', { state: 'detached' });
 ok(db.item.find(i => i.id === 'i-paprika').name === 'Paprika', 'Ungespeicherte Eingabe wird beim Schließen verworfen');
 await page.fill('#q', 'peperon');
 ok(await until(() => document.querySelector('#hits li[data-item="i-paprika"]'), 'neuer Alias'), 'Neuer Alias ist sofort suchbar');
-await page.click('#clearQ');
-ok(await page.inputValue('#q') === '' && await page.locator('#clearQ').isHidden() && await page.locator('#stockList').isVisible()
+await page.click('#qClear');
+ok(await page.inputValue('#q') === '' && await page.locator('#qClear').isHidden() && await page.locator('#stockList').isVisible()
   && await page.evaluate(() => document.activeElement?.id === 'q'), '× leert die Suche, Liste wieder da, Fokus bleibt im Feld');
 
 /* ---------- Realtime: Sarah bucht auf ihrem Handy ---------- */

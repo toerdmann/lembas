@@ -1,5 +1,5 @@
 // Vorrat – „der digitale Kühlschrank“: Schnelleingabe oben, darunter was bald abläuft, dann Vorrat ohne Datum und die Basics.
-import { el, load, save } from '../ui.js';
+import { el, load, save, searchField } from '../ui.js';
 import { state, onChange, categoryById, loadAll } from '../store.js';
 import { act } from '../ledger.js';
 import * as S from '../stock.js';
@@ -17,20 +17,13 @@ const LOCS = [['alle', 'Alle'], ['kuehlschrank', 'Kühlschrank'], ['tk', 'TK'], 
 let redraw = () => {};
 
 export function render(root) {
-  const input = el('input', { type: 'search', id: 'q', placeholder: 'Was habt ihr da? z. B. Paprika', enterkeyhint: 'done',
-    autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'Artikel suchen oder anlegen' });
-  input.value = ui.query;
+  const field = searchField({ id: 'q', placeholder: 'Was habt ihr da? z. B. Paprika', label: 'Artikel suchen oder anlegen', value: ui.query,
+    onInput: v => { ui.query = v; ui.creating = null; redraw(); } });
   const results = el('div', { id: 'results' });
   const list = el('div', { id: 'stockList', class: 'stack-lg' });
-  // × löscht die ganze Zeile; Fokus bleibt im Feld, damit man gleich weitertippen kann
-  const clearBtn = el('button', { type: 'button', class: 'clear-q', id: 'clearQ', 'aria-label': 'Suche löschen',
-    onpointerdown: e => e.preventDefault(), onclick: () => { clear(); input.focus(); } }, '×');
-  const clear = () => { input.value = ui.query = ''; ui.creating = null; redraw(); };
-  input.addEventListener('input', () => { ui.query = input.value; ui.creating = null; redraw(); });
-  input.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); });
-  root.append(el('div', { class: 'quick' }, input, clearBtn), results, list);
+  root.append(field.node, results, list);
 
-  redraw = () => { clearBtn.hidden = !ui.query; drawResults(results, clear); drawList(list); };
+  redraw = () => { drawResults(results, field.clear); drawList(list); };
   redraw();
   const off = onChange(() => redraw());
   return () => { off(); redraw = () => {}; };

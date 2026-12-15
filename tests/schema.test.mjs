@@ -2,34 +2,18 @@
 // Führt supabase/schema.sql (zweimal, muss wiederholbar sein) in einem echten Postgres aus (PGlite, läuft in Node)
 // und prüft RLS, Grants und die Trennung nach Haushalt. Supabase-Bausteine (Rollen, auth.uid(), auth.jwt(),
 // Realtime-Publication) werden nachgebaut.
-import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { supabaseLike, SQL, makeCheck } from './pg.mjs';
 
-const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
-  .replace('__TOBI_EMAIL__', 'tobi@example.com').replace('__SARAH_EMAIL__', 'sarah@example.com');
-const check = readFileSync(new URL('../supabase/check.sql', import.meta.url), 'utf8');
-const katalog = readFileSync(new URL('../supabase/katalog.sql', import.meta.url), 'utf8');
-const zaehlwort = readFileSync(new URL('../supabase/update_zaehlwort.sql', import.meta.url), 'utf8');
-
+const { schema, check, katalog, zaehlwort } = SQL;
 const TOBI = { sub: '11111111-1111-1111-1111-111111111111', email: 'Tobi@Example.com' };
 const SARAH = { sub: '22222222-2222-2222-2222-222222222222', email: 'sarah@example.com' };
 const FREMD = { sub: '33333333-3333-3333-3333-333333333333', email: 'fremd@example.com' };
 const ANDERS = { sub: '44444444-4444-4444-4444-444444444444', email: 'anders@example.com' };
 
-const db = new PGlite();
-let failed = 0;
-const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FAIL ') + msg); if (!cond) failed++; };
-const rejects = async (fn, msg) => { try { await fn(); ok(false, msg + ' (wurde nicht abgelehnt)'); } catch { ok(true, msg + ' (abgelehnt)'); } };
+const db = await supabaseLike();
+const t = makeCheck();
+const { ok, rejects } = t;
 
-await db.exec(`
-  create role anon nologin; create role authenticated nologin;
-  create schema auth;
-  create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
-  create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
-  grant usage on schema auth to anon, authenticated;
-  grant execute on all functions in schema auth to anon, authenticated;
-  create publication supabase_realtime;
-`);
 await db.exec(schema);
 await db.exec(schema);
 ok(true, 'Schema läuft (auch zweimal)');
@@ -141,5 +125,4 @@ const set = (await db.query(`select count(*)::int n from item where count_unit <
 ok(names.length > 20 && set === names.length, `Nachtrag Zählwort: alle ${names.length} Namen gibt es im Katalog und sie sind gesetzt (${set})`);
 await rejects(() => db.exec(`update item set count_unit = 'kilo' where name = 'Paprika'`), 'Zählwort: nur Packung/Stück/Bund/Glas/Dose erlaubt');
 
-if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
-console.log('\nSchema-Test bestanden');
+t.done('Schema-Test');

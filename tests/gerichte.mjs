@@ -1,0 +1,171 @@
+// LEMBAS – Browser-Test Gerichte (M3): Liste + Filter, Detail mit Portionen, „ungeprüft“ bestätigen,
+// Kochmodus (Schritte, Zutaten pro Schritt, Timer, Basics-Chips), Editor (Schritt/Zutat/neuer Artikel), neues Gericht, archivieren.
+import { start, makeCheck } from './harness.mjs';
+
+const t = makeCheck();
+const { ok } = t;
+const pad = n => String(n).padStart(2, '0');
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+const fixtures = {
+  category: [{ id: 'c-prot', name: 'Protein', emoji: '🌱', sort: 50 }, { id: 'c-gem', name: 'Gemüse', emoji: '🥦', sort: 20 },
+    { id: 'c-gew', name: 'Gewürze & Basics', emoji: '🧂', sort: 90 }, { id: 'c-brot', name: 'Brot & Backwaren', emoji: '🥖', sort: 30 },
+    { id: 'c-kons', name: 'Konserven & Vorrat', emoji: '🥫', sort: 80 }],
+  item: [
+    { id: 'i-teig', name: 'Pizzateig', aliases: [], category_id: 'c-brot', emoji: '🍕', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 14, archived: false },
+    { id: 'i-tom', name: 'Passierte Tomaten', aliases: [], category_id: 'c-kons', emoji: '🥫', location: 'vorrat', tracking: 'vorrat', archived: false },
+    { id: 'i-oregano', name: 'Oregano', aliases: [], category_id: 'c-gew', emoji: '🌿', location: 'vorrat', tracking: 'basic', basic_status: 'ok', archived: false },
+    { id: 'i-tofu', name: 'Tofu', aliases: [], category_id: 'c-prot', emoji: '⬜', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 14, archived: false },
+    { id: 'i-lauch', name: 'Lauch', aliases: [], category_id: 'c-gem', emoji: '🥬', location: 'kuehlschrank', tracking: 'frisch', shelf_life_days: 10, archived: false }],
+  stock: [
+    { id: 's1', item_id: 'i-teig', packs: 1, expires_on: day(5), frozen: false, days_left_at_freeze: null },
+    { id: 's2', item_id: 'i-tom', packs: 2, expires_on: null, frozen: false, days_left_at_freeze: null }],
+  recipe: [
+    { id: 'r-pizza', name: 'Pizza', aliases: [], tags: ['vegetarisch'], cuisine: 'Mediterran', servings: 2, minutes: 40, note: 'Entwurf', reviewed: false, archived: false },
+    { id: 'r-suppe', name: 'Lauchsuppe', aliases: [], tags: ['resteauglich'], cuisine: null, servings: 2, minutes: null, note: null, reviewed: true, archived: false },
+    { id: 'r-moussaka', name: 'Moussaka', aliases: [], tags: ['Wunschliste'], cuisine: 'Mediterran', servings: 2, minutes: null, note: null, reviewed: false, archived: false }],
+  recipe_step: [
+    { id: 'st1', recipe_id: 'r-pizza', pos: 1, text: 'Teig ausrollen und mit Tomaten bestreichen.' },
+    { id: 'st2', recipe_id: 'r-pizza', pos: 2, text: 'Mit Oregano würzen und ca. 12 Min backen.' }],
+  recipe_ingredient: [
+    { id: 'g1', recipe_id: 'r-pizza', item_id: 'i-teig', category_id: null, amount: 1, unit: 'Packung', optional: false, step_id: 'st1', pos: 0, note: null },
+    { id: 'g2', recipe_id: 'r-pizza', item_id: 'i-tom', category_id: null, amount: 200, unit: 'g', optional: false, step_id: 'st1', pos: 1, note: null },
+    { id: 'g3', recipe_id: 'r-pizza', item_id: 'i-oregano', category_id: null, amount: 1, unit: 'TL', optional: false, step_id: 'st2', pos: 2, note: null },
+    { id: 'g4', recipe_id: 'r-suppe', item_id: 'i-lauch', category_id: null, amount: 2, unit: 'Stk', optional: false, step_id: null, pos: 0, note: null },
+    { id: 'g5', recipe_id: 'r-suppe', item_id: null, category_id: 'c-prot', amount: null, unit: null, optional: false, step_id: null, pos: 1, note: null }],
+  plan_entry: [
+    ...[60, 30, 9].map((d, i) => ({ id: 'p' + i, date: day(-d), meal: 'abend', kind: 'kochen', recipe_id: 'r-pizza', status: 'gegessen', source: 'historie', deviations: {} })),
+    { id: 'p9', date: day(-45), meal: 'abend', kind: 'kochen', recipe_id: 'r-suppe', status: 'gegessen', source: 'historie', deviations: {} }]
+};
+
+const h = await start({ fixtures });
+const { page, db } = h;
+const until = (fn, msg, arg) => page.waitForFunction(fn, arg, { timeout: 5000 }).then(() => true, () => { console.log('  (Timeout: ' + msg + ')'); return false; });
+const waitDb = async (fn, msg) => { for (let i = 0; i < 50; i++) { if (fn()) return true; await page.waitForTimeout(100); } console.log('  (Timeout: ' + msg + ')'); return false; };
+const ids = () => page.locator('#recipeList li[data-recipe]').evaluateAll(ls => ls.map(l => l.dataset.recipe).join());
+
+await h.login();
+await page.waitForSelector('#app:not([hidden])');
+await h.openTab('kochen', 'Kochen');
+await page.waitForSelector('#recipeList li[data-recipe]');
+
+/* ---------- Liste und Filter ---------- */
+ok(await ids() === 'r-pizza,r-suppe,r-moussaka', 'Liste: am häufigsten Gegessenes zuerst (Pizza 3×, Suppe 1×, Moussaka nie)');
+const pizzaRow = page.locator('li[data-recipe="r-pizza"]');
+ok((await pizzaRow.textContent()).includes('3× · zuletzt vor 9 Tagen') && await pizzaRow.locator('.badge.ok').count() === 1 && await pizzaRow.locator('.badge.draft').count() === 1,
+  'Pizza: „3× · zuletzt vor 9 Tagen“, kochbar, ungeprüft');
+ok((await page.locator('li[data-recipe="r-suppe"] .badge.miss').textContent()) === 'fehlt: Lauch, Protein', 'Lauchsuppe: „fehlt: Lauch, Protein“ (Kategorie-Slot ohne Vorrat)');
+await h.shot('m3-1-liste');
+await page.click('#fCookable');
+ok(await ids() === 'r-pizza', 'Filter „Jetzt kochbar“: nur Pizza');
+await page.click('#fCookable');
+await page.click('#fLongAgo');
+ok(await ids() === 'r-suppe,r-moussaka', 'Filter „Lange nicht gegessen“: Suppe (vor 45 Tagen), dann nie Gegessenes');
+await page.click('#fLongAgo');
+await page.locator('#recipeFilters button', { hasText: 'resteauglich' }).click();
+ok(await ids() === 'r-suppe', 'Tag-Filter „resteauglich“');
+await page.locator('#recipeFilters button', { hasText: 'resteauglich' }).click();
+await page.fill('#rq', 'mousaka');
+ok(await until(() => [...document.querySelectorAll('#recipeList li[data-recipe]')].map(l => l.dataset.recipe).join() === 'r-moussaka', 'Suche'), 'Suche mit Tippfehler „mousaka“ findet Moussaka');
+await page.click('#rqClear');
+
+/* ---------- Detail ---------- */
+await pizzaRow.locator('a').click();
+await page.waitForSelector('#ingredients');
+ok(await page.locator('#viewTitle').textContent() === 'Pizza' && await page.locator('#draftNote').isVisible(), 'Detail: Titel „Pizza“, Hinweis „ungeprüft“');
+ok(await page.locator('#ingredients .dot.da').count() === 3, 'Alle drei Zutaten als „da“ markiert');
+await page.locator('[aria-label="Eine Portion mehr"]').click();
+ok(await until(() => document.querySelector('#portions').textContent === '3' && [...document.querySelectorAll('#ingredients .ing-amount')].map(e => e.textContent).join('|') === '1½ Packung|300 g|1½ TL', 'Portionen'),
+  'Portionen 3: Mengen skaliert (1½ Packung, 300 g, 1½ TL)');
+ok(await page.locator('.steps strong').textContent() === '12 Min', 'Zeiten in den Schritten fett');
+await h.shot('m3-2-detail');
+await page.click('#markReviewed');
+ok(await waitDb(() => db.recipe.find(r => r.id === 'r-pizza').reviewed === true, 'geprüft'), '„Passt so“ → Rezept geprüft');
+ok(await until(() => !document.querySelector('#draftNote'), 'Hinweis weg'), 'Hinweis „ungeprüft“ verschwindet');
+
+/* ---------- Kochmodus ---------- */
+await page.click('#startCooking');
+await page.waitForSelector('#cookScreen');
+ok(await page.locator('#tabbar').isHidden() && await page.locator('#viewTitle').isHidden(), 'Kochmodus im Vollbild (ohne Titel und Tab-Leiste)');
+ok((await page.locator('#cookScreen').textContent()).includes('Alles bereit?') && await page.locator('#cookScreen .ing').count() === 3 && (await page.locator('#cookScreen').textContent()).includes('3 Portionen'),
+  'Start: alle Zutaten für 3 Portionen');
+await page.click('#nextStep');
+ok((await page.locator('#cookScreen').textContent()).includes('Schritt 1 von 2') && await page.locator('#stepIngredients .ing').count() === 2, 'Schritt 1: nur Teig und Tomaten');
+await page.keyboard.press('ArrowRight');
+ok(await until(() => document.querySelector('#cookScreen').textContent.includes('Schritt 2 von 2'), 'Pfeiltaste'), 'Pfeiltaste blättert weiter');
+ok(await page.locator('#stepIngredients .ing').count() === 1 && await page.locator('#stepText button.time').textContent() === '⏱ 12 Min', 'Schritt 2: Oregano, Zeit „12 Min“ als Knopf');
+await page.click('#stepText button.time');
+ok(await until(() => /^1[12]:\d\d$/.test(document.querySelector('#timers .timer-left')?.textContent || ''), 'Timer'), 'Tipp auf „12 Min“ startet den Timer');
+await h.shot('m3-3-kochmodus');
+await page.locator('#lowChips [data-item="i-oregano"]').click();
+ok(await waitDb(() => db.item.find(i => i.id === 'i-oregano').basic_status === 'fast_alle' && db.shopping_item.some(s => s.item_id === 'i-oregano'), 'Oregano'), 'Basics-Chip im Schritt: Oregano fast alle → Einkaufsliste');
+await page.click('#nextStep');
+ok((await page.locator('#cookScreen').textContent()).includes('Guten Appetit') && await page.locator('#closeCooking').isVisible(), 'Letzter Screen: Guten Appetit + Schließen');
+await page.locator('#lowChips [data-item="i-tom"]').click();
+ok(await waitDb(() => db.shopping_item.some(s => s.item_id === 'i-tom' && s.source === 'fast_alle'), 'Tomaten'), 'Vorratsartikel „fast alle“ → Einkaufsliste');
+ok(await until(() => document.querySelector('#lowChips [data-item="i-tom"]')?.disabled, 'Chip'), 'Chip zeigt danach „auf der Liste“');
+await page.click('#prevStep');
+ok(await page.locator('#timers .timer').count() === 1, 'Timer läuft beim Blättern weiter');
+await page.locator('#timers button').click();
+ok(await page.locator('#timers').isHidden(), 'Timer lässt sich beenden');
+await page.click('#nextStep');
+await page.click('#closeCooking');
+await page.waitForSelector('#ingredients');
+ok(await page.locator('#tabbar').isVisible(), 'Schließen → zurück zum Gericht, Tab-Leiste wieder da');
+
+/* ---------- Bearbeiten: Schritt, Zutat aus neuem Artikel ---------- */
+await page.click('#editRecipe');
+await page.waitForSelector('#rName');
+await page.click('#addStep');
+await page.locator('#rSteps textarea').nth(2).fill('Mit Basilikum belegen.');
+await page.fill('#ingQ', 'basilikum');
+await page.click('#ingCreate');
+await page.locator('#rIngredients li.ing-edit').last().locator('input[aria-label="Menge"]').fill('0,5');
+await page.locator('#rIngredients li.ing-edit').last().locator('input[aria-label="Einheit"]').fill('Bund');
+await page.locator('#rIngredients li.ing-edit').last().locator('select').selectOption({ label: 'Schritt 3' });
+await page.locator('#rSteps li').nth(0).locator('button', { hasText: '↓' }).click();
+await h.shot('m3-4-editor');
+await page.click('#saveRecipe');
+await page.waitForSelector('#ingredients');
+const basil = db.item.find(i => i.name === 'Basilikum');
+const step3 = db.recipe_step.find(s => s.recipe_id === 'r-pizza' && s.text === 'Mit Basilikum belegen.');
+ok(basil && basil.category_id === 'c-gem' && basil.tracking === 'frisch', 'Neuer Artikel „Basilikum“ im Katalog (Gemüse, frisch)');
+ok(step3?.pos === 3 && db.recipe_ingredient.some(i => i.item_id === basil.id && Number(i.amount) === 0.5 && i.unit === 'Bund' && i.step_id === step3.id), 'Neue Zutat ½ Bund Basilikum an Schritt 3');
+const s1 = db.recipe_step.find(s => s.id === 'st1'), s2 = db.recipe_step.find(s => s.id === 'st2');
+ok(s1.pos === 2 && s2.pos === 1 && db.recipe_ingredient.find(i => i.id === 'g1').step_id === 'st1', 'Schritte getauscht, Zutaten bleiben an ihrem Schritt');
+ok((await page.locator('.steps li').nth(0).textContent()).startsWith('Mit Oregano') && await page.locator('#ingredients .ing').count() === 4, 'Detail zeigt neue Reihenfolge und 4 Zutaten');
+await page.locator('#toast .toast-action').click();
+ok(await waitDb(() => !db.item.some(i => i.name === 'Basilikum') && !db.recipe_step.some(s => s.text === 'Mit Basilikum belegen.') && db.recipe_step.find(s => s.id === 'st1').pos === 1, 'Undo'),
+  'Rückgängig nimmt die ganze Bearbeitung zurück (Artikel, Schritt, Reihenfolge)');
+
+/* ---------- Neues Gericht ---------- */
+await h.openTab('kochen', 'Kochen');
+await page.click('#newRecipe');
+await page.waitForSelector('#rName');
+await page.fill('#rName', 'pizza');
+await page.click('#saveRecipe');
+ok(await until(() => document.querySelector('#toast')?.textContent.includes('gibt es schon'), 'Doppelt'), 'Doppelter Name wird abgelehnt');
+await page.fill('#rName', 'Tofu-Pfanne');
+await page.locator('#rTags button', { hasText: '≤30 Min' }).click();
+await page.click('#addStep');
+await page.locator('#rSteps textarea').first().fill('Alles 10 Min braten.');
+await page.fill('#ingQ', 'prot');
+await page.locator('#ingHits button', { hasText: 'irgendein Protein' }).click();
+await page.click('#saveRecipe');
+await page.waitForSelector('#ingredients');
+const neu = db.recipe.find(r => r.name === 'Tofu-Pfanne');
+ok(neu && neu.reviewed === true && neu.tags.includes('≤30 Min') && db.recipe_ingredient.some(i => i.recipe_id === neu.id && i.category_id === 'c-prot'), 'Neues Gericht mit Tag, Schritt und Kategorie-Slot gespeichert');
+ok(await page.locator('#viewTitle').textContent() === 'Tofu-Pfanne' && await page.locator('#ingredients .dot.fehlt').count() === 1, 'Danach das neue Gericht im Detail (Protein fehlt)');
+
+/* ---------- Archivieren ---------- */
+await page.click('#editRecipe');
+await page.click('#archiveRecipe');
+await page.waitForSelector('#recipeList li[data-recipe]');
+ok(db.recipe.find(r => r.id === neu.id).archived === true && !(await ids()).includes(neu.id), 'Archiviert → nicht mehr in der Liste');
+
+ok(!/\bnull\b|undefined|NaN/.test(await page.locator('#view').innerText()), 'Kein „null“/„undefined“ im sichtbaren Text');
+const errs = h.errors.filter(e => !/WebSocket/.test(e));
+ok(errs.length === 0, 'Keine Konsolenfehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await h.close();
+if (t.failed) { console.log(`\n${t.failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
+console.log('\nGerichte-Test bestanden');

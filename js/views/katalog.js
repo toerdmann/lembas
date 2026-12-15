@@ -1,5 +1,5 @@
 // Katalog (unter Mehr): alle Artikel nach Kategorie, mit Filterfeld. Tipp öffnet das Artikel-Sheet zum Bearbeiten.
-import { el } from '../ui.js';
+import { el, searchField } from '../ui.js';
 import { state, onChange, loadAll } from '../store.js';
 import { norm } from '../search.js';
 import { openItem } from '../itemsheet.js';
@@ -10,15 +10,10 @@ const LOC = { kuehlschrank: 'Kühlschrank', tk: 'TK', vorrat: 'Vorratsschrank' }
 let query = '';
 
 export function render(root) {
-  const input = el('input', { type: 'search', id: 'katQ', placeholder: 'Im Katalog filtern', autocomplete: 'off', 'aria-label': 'Katalog filtern' });
-  input.value = query;
   const list = el('div', { id: 'katList', class: 'stack-lg' });
   const draw = () => drawList(list);
-  input.addEventListener('input', () => { query = input.value; draw(); });
-  root.append(
-    el('a', { href: '#mehr', class: 'back' }, '‹ Mehr'),
-    el('div', { class: 'quick' }, input),
-    list);
+  const field = searchField({ id: 'katQ', placeholder: 'Im Katalog filtern', label: 'Katalog filtern', value: query, onInput: v => { query = v; draw(); } });
+  root.append(el('a', { href: '#mehr', class: 'back' }, '‹ Mehr'), field.node, list);
   draw();
   return onChange(draw);
 }

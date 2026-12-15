@@ -2,5 +2,7 @@ node_modules/
 tests/.cache/
 .DS_Store
 # Private Rohdaten (Essensplan, Bons) gehören nicht ins öffentliche Repo
-seed/
+/seed/
+# erzeugtes Import-SQL (enthält die Historie) – liegt nur im iCloud-Ordner
+seed_import.sql
 *.eml
