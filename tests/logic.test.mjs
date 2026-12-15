@@ -1,0 +1,101 @@
+// LEMBAS – Logik-Test (ohne Browser): Suche, Vorschläge, Datum, Vorratsbuchungen
+import { search, suggestFor, norm } from '../js/search.js';
+import { today, addDays, urgency, expiryLabel } from '../js/dates.js';
+import * as S from '../js/stock.js';
+
+let failed = 0;
+const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FAIL ') + msg); if (!cond) failed++; };
+const T = today();
+
+const cats = [{ id: 'c-prot', name: 'Protein', emoji: '🌱' }, { id: 'c-gem', name: 'Gemüse', emoji: '🥦' },
+  { id: 'c-kons', name: 'Konserven & Vorrat', emoji: '🥫' }, { id: 'c-haus', name: 'Haushalt/Non-Food', emoji: '🧻' },
+  { id: 'c-drink', name: 'Pflanzendrinks', emoji: '🥛' }, { id: 'c-gew', name: 'Gewürze & Basics', emoji: '🧂' }];
+const items = [
+  { id: 'schnitzel', name: 'Vegane Schnitzel', aliases: [], category_id: 'c-prot', tracking: 'frisch', location: 'kuehlschrank', shelf_life_days: 14 },
+  { id: 'suess', name: 'Süßkartoffeln', aliases: ['Süsskartoffel'], category_id: 'c-gem', tracking: 'frisch', location: 'vorrat', shelf_life_days: 21 },
+  { id: 'tofu', name: 'Räuchertofu', aliases: ['Tofu geräuchert'], category_id: 'c-prot', tracking: 'frisch', location: 'kuehlschrank', shelf_life_days: 21 },
+  { id: 'paprika', name: 'Paprika', aliases: [], category_id: 'c-gem', tracking: 'frisch', location: 'kuehlschrank', shelf_life_days: 7 },
+  { id: 'pulver', name: 'Paprikapulver', aliases: [], category_id: 'c-gew', tracking: 'basic', location: 'vorrat', basic_status: 'ok' },
+  { id: 'nudeln', name: 'Nudeln', aliases: ['Pasta'], category_id: 'c-kons', tracking: 'vorrat', location: 'vorrat' },
+  { id: 'alt', name: 'Altes Zeug', aliases: [], archived: true }
+];
+
+/* ---------- Suche ---------- */
+ok(norm('Süßkartoffel') === 'suesskartoffel', 'norm: Umlaute und ß');
+ok(search('schni', items)[0]?.id === 'schnitzel', '„schni“ findet Schnitzel (Wortanfang)');
+ok(search('süßkart', items)[0]?.id === 'suess', '„süßkart“ findet Süßkartoffeln');
+ok(search('susskartofel', items)[0]?.id === 'suess', '„susskartofel“ (Tippfehler) findet Süßkartoffeln');
+ok(search('geräuchert', items)[0]?.id === 'tofu', 'Suche über Alias');
+ok(search('paprika', items).map(i => i.id).join() === 'paprika,pulver', '„paprika“: exakter Treffer vor Paprikapulver');
+ok(search('pasta', items)[0]?.id === 'nudeln', 'Alias „Pasta“ findet Nudeln');
+ok(search('alt', items).length === 0, 'Archivierte Artikel tauchen nicht auf');
+ok(search('xyzq', items).length === 0, 'Unsinn findet nichts');
+
+/* ---------- Vorschläge ---------- */
+const sg = n => suggestFor(n, items.filter(i => !i.archived), cats);
+ok(sg('Bio Paprika rot').category_id === 'c-gem' && sg('Bio Paprika rot').shelf_life_days === 7, '„Bio Paprika rot“ → wie Paprika');
+ok(sg('Seidentofu').category_id === 'c-prot' && sg('Seidentofu').tracking === 'frisch', '„Seidentofu“ → Protein, frisch');
+ok(sg('Hafermilch').category_id === 'c-drink', '„Hafermilch“ → Pflanzendrinks');
+ok(sg('Kokosmilch').category_id === 'c-kons', '„Kokosmilch“ → Konserven (nicht Pflanzendrink)');
+ok(sg('Spülmaschinentabs').tracking === 'nicht_tracken', '„Spülmaschinentabs“ → nicht tracken');
+ok(sg('Fenchel').category_id === 'c-gem' && sg('Fenchel').tracking === 'frisch', '„Fenchel“ → Gemüse, frisch');
+ok(sg('Irgendwas').category_id === 'c-kons' && sg('Irgendwas').tracking === 'vorrat', 'Unbekanntes → Konserven & Vorrat');
+
+/* ---------- Datum ---------- */
+ok(urgency(T) === 'urgent' && urgency(addDays(T, 1)) === 'urgent' && urgency(addDays(T, -2)) === 'urgent', 'heute/morgen/abgelaufen = dringend');
+ok(urgency(addDays(T, 3)) === 'soon' && urgency(addDays(T, 4)) === 'fine', '≤ 3 Tage = bald, danach ok');
+ok(expiryLabel(T) === 'läuft heute ab' && expiryLabel(addDays(T, 1)) === 'läuft morgen ab', 'Beschriftung heute/morgen');
+ok(addDays('2026-12-30', 3) === '2027-01-02', 'addDays über den Jahreswechsel');
+
+/* ---------- Buchungen ---------- */
+const tofu = items[2];
+let stock = [];
+const apply = ops => { for (const o of ops) { stock = stock.filter(s => s.id !== (o.before?.id ?? o.after?.id)); if (o.after && o.table === 'stock') stock.push(o.after); } };
+
+let r = S.planAdd(tofu, stock);
+ok(r.ops.length === 1 && r.ops[0].after.expires_on === addDays(T, 21) && !r.merged, '+1 frisch: neue Charge mit Standard-Haltbarkeit');
+apply(r.ops);
+r = S.planAdd(tofu, stock);
+ok(r.merged && r.ops[0].after.packs === 2, '+1 mit gleichem Datum: bestehende Charge wird erhöht');
+apply(r.ops);
+const split = S.planExpiry(stock[0], addDays(T, 3), { split: true });
+ok(split.length === 2 && split[0].after.packs === 1 && split[1].after.expires_on === addDays(T, 3), 'Datum für zusammengelegtes +1 ändern: eine Packung wird abgespalten');
+apply(split);
+ok(S.countOf(tofu, stock) === 2 && S.soonest(tofu, stock) === addDays(T, 3), 'Zwei Chargen, früheste läuft in 3 Tagen ab');
+const rm = S.planRemove(tofu, stock);
+ok(rm[0].before.expires_on === addDays(T, 3) && rm[0].after === null, '−1 nimmt die Charge, die zuerst abläuft');
+apply(rm);
+ok(S.countOf(tofu, stock) === 1, 'Danach 1 Packung übrig');
+apply(S.planBatchPacks(stock[0], 0.5));
+ok(S.countOf(tofu, stock) === 0.5, 'Halbe Packung');
+const rm2 = S.planRemove(tofu, stock);
+ok(rm2[0].after === null, '−1 bei halber Packung entfernt den Rest');
+
+// Tiefkühlen pausiert
+const b = { id: 'b1', item_id: 'tofu', packs: 1, expires_on: addDays(T, 5), frozen: false, days_left_at_freeze: null };
+const fr = S.planFreeze(b)[0].after;
+ok(fr.frozen && fr.days_left_at_freeze === 5 && fr.expires_on === null, 'Einfrieren merkt 5 Resttage');
+const th = S.planThaw(fr)[0].after;
+ok(!th.frozen && th.expires_on === addDays(T, 5), 'Auftauen: heute + 5 Tage');
+
+// Basics
+const pulver = items[4];
+let shopping = [];
+ok(S.nextBasic('ok') === 'fast_alle' && S.nextBasic('fast_alle') === 'leer' && S.nextBasic('leer') === 'ok', 'Basic-Tipps: ok → fast alle → leer → ok');
+let ops = S.planBasic(pulver, 'fast_alle', shopping);
+ok(ops.length === 2 && ops[1].after.source === 'fast_alle', '„fast alle“ → Einkaufsliste');
+shopping = [ops[1].after];
+ops = S.planBasic({ ...pulver, basic_status: 'fast_alle' }, 'leer', shopping);
+ok(ops.length === 2 && ops[1].after.source === 'leer' && ops[1].before.id === shopping[0].id, '„leer“ ändert dieselbe Einkaufszeile');
+shopping = [ops[1].after];
+ops = S.planBasic({ ...pulver, basic_status: 'leer' }, 'ok', shopping);
+ok(ops.length === 2 && ops[1].after === null, '„ok“ nimmt den Artikel wieder von der Liste');
+ok(S.planShopping(items[5], [{ item_id: 'nudeln', source: 'manuell' }]).length === 0, 'Schon auf der Liste → kein Doppel');
+
+// Neuer Artikel
+const n = S.planNewItem({ name: 'Fenchel', category_id: 'c-gem', tracking: 'basic' }).after;
+ok(n.id && n.basic_status === 'ok', 'Neuer Basic startet mit „ok“');
+ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === null, 'Tracking von basic weg → Basic-Status leer');
+
+if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
+console.log('\nLogik-Test bestanden');

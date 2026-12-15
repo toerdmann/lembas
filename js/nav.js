@@ -17,6 +17,7 @@ export const TABS = [
 ];
 
 let ctx = null;
+let cleanup = null;   // render() einer Ansicht darf eine Aufräum-Funktion zurückgeben (z. B. Listener abmelden)
 
 export function startNav(context) {
   ctx = context;
@@ -34,7 +35,8 @@ function render() {
   }
   $('#viewTitle').textContent = tab.label;
   const main = $('#view');
+  if (cleanup) cleanup();
   main.replaceChildren();
-  tab.view.render(main, ctx);
+  cleanup = tab.view.render(main, ctx) || null;
   window.scrollTo(0, 0);
 }

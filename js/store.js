@@ -1,0 +1,68 @@
+// Gemeinsamer Datenstand im Speicher: Kategorien, Katalog, Chargen, offene Einkaufszeilen.
+// Wird nach dem Login geladen und per Supabase Realtime aktuell gehalten (Änderungen vom anderen Handy).
+import { sb } from './sb.js';
+
+export const state = { loaded: false, error: null, categories: [], items: [], stock: [], shopping: [] };
+const KEYS = { category: 'categories', item: 'items', stock: 'stock', shopping_item: 'shopping' };
+
+const listeners = new Set();
+export const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+let queued = false;   // mehrere Änderungen hintereinander → nur einmal neu zeichnen
+const emit = () => {
+  if (queued) return;
+  queued = true;
+  queueMicrotask(() => { queued = false; listeners.forEach(f => f()); });
+};
+
+const fail = err => { state.error = err; emit(); throw err; };
+
+export async function loadAll() {
+  // Ohne Netz gar nicht erst fragen (supabase-js würde mehrfach wiederholen); sonst max. 10 s warten
+  if (!navigator.onLine) fail(new Error('Kein Netz'));
+  const timeout = new Promise(resolve => setTimeout(() => resolve([{ error: new Error('Zeitüberschreitung') }]), 10000));
+  const res = await Promise.race([Promise.all([
+    sb.from('category').select('*').order('sort'),
+    sb.from('item').select('*').order('name'),
+    sb.from('stock').select('*'),
+    sb.from('shopping_item').select('*').is('confirmed_at', null)
+  ]), timeout]);
+  const err = res.find(r => r.error)?.error;
+  if (err) fail(err);
+  [state.categories, state.items, state.stock, state.shopping] = res.map(r => r.data);
+  state.loaded = true;
+  state.error = null;
+  emit();
+}
+
+// Eine Zeile lokal übernehmen (nach eigenem Schreiben oder von Realtime). row = null + id → löschen.
+export function applyRow(table, row, deletedId = null) {
+  const key = KEYS[table];
+  if (!key) return;
+  const list = state[key];
+  const id = row?.id ?? deletedId;
+  const i = list.findIndex(r => r.id === id);
+  if (!row || (table === 'shopping_item' && row.confirmed_at)) { if (i >= 0) list.splice(i, 1); }
+  else if (i >= 0) list[i] = row;
+  else list.push(row);
+  if (table === 'item') list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  if (table === 'category') list.sort((a, b) => a.sort - b.sort);
+  emit();
+}
+
+let channel = null;
+export function subscribe() {
+  if (channel) return;
+  channel = sb.channel('lembas-db');
+  for (const table of Object.keys(KEYS)) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, p => {
+      if (p.eventType === 'DELETE') applyRow(table, null, p.old?.id);
+      else applyRow(table, p.new);
+    });
+  }
+  // Nach Funkloch oder Standby: einmal komplett neu laden, damit nichts verpasst wird
+  channel.subscribe(status => { if (status === 'SUBSCRIBED' && state.loaded) loadAll().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) loadAll().catch(() => {}); });
+}
+
+export const itemById = id => state.items.find(i => i.id === id);
+export const categoryById = id => state.categories.find(c => c.id === id);

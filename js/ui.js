@@ -15,13 +15,17 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// Kurze Meldung unten; optional mit Knopf, z. B. { label: 'Rückgängig', run: () => … }
 let toastTimer;
-export function toast(text, ms = 2600) {
+export function toast(text, action = null) {
   const t = $('#toast');
-  t.textContent = text;
+  t.replaceChildren(el('span', {}, text));
+  if (action) {
+    t.append(el('button', { type: 'button', class: 'toast-action', onclick: () => { t.hidden = true; action.run(); } }, action.label));
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 2600);
 }
 
 // Genau eine der Einstiegsseiten bzw. die App zeigen

@@ -14,9 +14,10 @@ Live: https://toerdmann.github.io/lembas/ (GitHub Pages, Branch `main`, Root). R
 - Unklar oder zwei gleich gute Wege → kurz fragen.
 
 ## Regeln
-- Vor jedem Commit: `bash tests/run.sh` (Syntax, Schema-Test in PGlite, Browser-Test mit Playwright). Neue Features bekommen Checks in `tests/`.
+- Vor jedem Commit: `bash tests/run.sh` (Syntax, Logik, Schema-Test in PGlite, Browser-Tests mit Playwright). Neue Features bekommen Checks in `tests/`.
 - Commits immer als `toerdmann <340679489+toerdmann@users.noreply.github.com>` (im Repo lokal gesetzt), nie mit Gmail-Adresse.
 - Keine echten Mail-Adressen, Namen von Freunden oder Rohdaten (Essensplan, Bons) ins Repo – `seed/` ist ignoriert.
 - Schema-Änderungen: idempotent an `supabase/schema.sql` anhängen, im Test prüfen, Tobi den Block zum Ausführen im SQL Editor geben (Claude hat keinen Zugriff auf Supabase).
 - Neue App-Datei → in `APP` in `sw.js` eintragen (der Browser-Test prüft das).
+- Datenänderungen immer über `ledger.act()` (Protokoll + Rückgängig), Planung als reine Funktion in `js/stock.js`.
 - Version/Cache-Name setzt `scripts/bump.sh` (läuft in `tests/run.sh`, sobald App-Dateien geändert sind).

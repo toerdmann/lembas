@@ -3,6 +3,7 @@ import { $, showScreen, toast } from './ui.js';
 import { sb, configured } from './sb.js';
 import { resolveMember, login, logout } from './auth.js';
 import { startNav } from './nav.js';
+import { loadAll, subscribe, state } from './store.js';
 
 function watchOnline() {
   const update = () => { $('#offline').hidden = navigator.onLine; };
@@ -46,7 +47,13 @@ async function enter() {
     return showScreen('noAccess');
   }
   showScreen('app');
-  if (!started) { started = true; startNav({ me: res.me }); }
+  if (!started) {
+    started = true;
+    loadAll().catch(() => {});   // Fehler (z. B. kein Netz) zeigt die jeweilige Ansicht
+    subscribe();
+    window.addEventListener('online', () => { if (!state.loaded) loadAll().catch(() => {}); });
+    startNav({ me: res.me });
+  }
   if (res.offline && navigator.onLine) toast('Datenbank gerade nicht erreichbar.');
 }
 

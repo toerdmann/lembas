@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
   .replace('__TOBI_EMAIL__', 'tobi@example.com').replace('__SARAH_EMAIL__', 'sarah@example.com');
 const check = readFileSync(new URL('../supabase/check.sql', import.meta.url), 'utf8');
+const katalog = readFileSync(new URL('../supabase/katalog.sql', import.meta.url), 'utf8');
 
 const TOBI = { sub: '11111111-1111-1111-1111-111111111111', email: 'Tobi@Example.com' };
 const SARAH = { sub: '22222222-2222-2222-2222-222222222222', email: 'sarah@example.com' };
@@ -114,6 +115,19 @@ ok((await as(TOBI, x => x.q('select * from shopping_item'))).length === 1, 'ande
 // Einen schon verknüpften Eintrag kann niemand mit anderer user_id übernehmen
 const hijack = await as({ sub: '55555555-5555-5555-5555-555555555555', email: 'tobi@example.com' }, x => x.one('select claim_member() as m'));
 ok(hijack.m === null, 'verknüpfter Eintrag wird nicht von einem zweiten Konto übernommen');
+
+// Startkatalog: zweimal ausführbar, überschreibt nichts, jeder Artikel hat eine Kategorie
+await db.exec(katalog);
+await db.exec(katalog);
+const H1 = '00000000-0000-0000-0000-000000000001';
+const cats = (await db.query(`select count(*)::int n from category where household_id = $1`, [H1])).rows[0].n;
+ok(cats === 14, `Startkatalog: 14 Kategorien (gefunden: ${cats})`);
+const items = (await db.query(`select count(*)::int n, count(category_id)::int c, count(*) filter (where tracking = 'basic' and basic_status = 'ok')::int b,
+  count(*) filter (where tracking = 'basic')::int bt from item where household_id = $1`, [H1])).rows[0];
+ok(items.n > 100 && items.n === items.c, `Startkatalog: ${items.n} Artikel, alle mit Kategorie`);
+ok(items.b === items.bt, 'Startkatalog: alle Basics starten mit Status ok');
+ok((await db.query(`select aliases from item where name = 'Räuchertofu'`)).rows[0].aliases.length === 1, 'Startkatalog überschreibt vorhandene Artikel nicht');
+ok((await db.query(`select count(*)::int n from item where tracking = 'frisch' and shelf_life_days is null`)).rows[0].n === 0, 'Startkatalog: jeder Frischartikel hat eine Haltbarkeit');
 
 if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }
 console.log('\nSchema-Test bestanden');
