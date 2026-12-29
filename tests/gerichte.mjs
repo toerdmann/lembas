@@ -1,5 +1,5 @@
 // LEMBAS – Browser-Test Gerichte (M3): Liste + Filter, Detail mit Portionen, „ungeprüft“ bestätigen,
-// Kochmodus (Schritte, Zutaten pro Schritt, Timer, Basics-Chips), Editor (Schritt/Zutat/neuer Artikel), neues Gericht, archivieren.
+// Kochmodus (Schritte, Zutaten pro Schritt, Timer, Basics-Chips), Editor (Schritt/Zutat/neuer Artikel, Slots, Varianten, Unterrezepte), neues Gericht, archivieren.
 import { start, makeCheck } from './harness.mjs';
 
 const t = makeCheck();
@@ -136,19 +136,24 @@ await page.click('#addStep');
 await page.locator('#rSteps textarea').nth(2).fill('Mit Basilikum belegen.');
 await page.fill('#ingQ', 'basilikum');
 await page.click('#ingCreate');
+const neueZutat = page.locator('#rIngredients li.ing-edit').last();
+await neueZutat.locator('.new-item input[aria-label="Emoji"]').fill('🌿');
+await neueZutat.locator('select[aria-label="Kategorie"]').selectOption({ label: '🥫 Konserven & Vorrat' });
+ok(await neueZutat.locator('.new-item input[aria-label="Emoji"]').inputValue() === '🌿', 'Neuer Artikel: eigenes Emoji bleibt beim Wechsel der Kategorie');
+await neueZutat.locator('.new-item input[type=checkbox]').check();
 await page.locator('#rIngredients li.ing-edit').last().locator('input[aria-label="Menge"]').fill('0,5');
 await page.locator('#rIngredients li.ing-edit').last().locator('input[aria-label="Einheit"]').fill('Bund');
-await page.locator('#rIngredients li.ing-edit').last().locator('select').selectOption({ label: 'Schritt 3' });
+await page.locator('#rIngredients li.ing-edit').last().locator('select[aria-label="Schritt"]').selectOption({ label: 'Schritt 3' });
 await page.locator('#rSteps li').nth(0).locator('button', { hasText: '↓' }).click();
 await h.shot('m3-4-editor');
 await page.click('#saveRecipe');
 await page.waitForSelector('#ingredients');
 const basil = db.item.find(i => i.name === 'Basilikum');
 const step3 = db.recipe_step.find(s => s.recipe_id === 'r-pizza' && s.text === 'Mit Basilikum belegen.');
-ok(basil && basil.category_id === 'c-gem' && basil.tracking === 'frisch', 'Neuer Artikel „Basilikum“ im Katalog (Gemüse, frisch)');
-ok(step3?.pos === 3 && db.ingredient_option.some(o => o.item_id === basil.id && Number(o.amount) === 0.5 && o.unit === 'Bund' && db.recipe_ingredient.some(i => i.id === o.ingredient_id && i.step_id === step3.id)), 'Neue Zutat ½ Bund Basilikum an Schritt 3');
+ok(basil && basil.category_id === 'c-kons' && basil.emoji === '🌿' && basil.tracking === 'basic' && basil.basic_status === 'ok', 'Neuer Artikel „Basilikum“ mit eigenem Emoji, Kategorie und Basic');
+ok(step3 && db.ingredient_option.some(o => o.item_id === basil.id && Number(o.amount) === 0.5 && o.unit === 'Bund' && db.recipe_ingredient.some(i => i.id === o.ingredient_id && i.step_id === step3.id)), 'Neue Zutat ½ Bund Basilikum an Schritt 3');
 const s1 = db.recipe_step.find(s => s.id === 'st1'), s2 = db.recipe_step.find(s => s.id === 'st2');
-ok(s1.pos === 2 && s2.pos === 1 && db.recipe_ingredient.find(i => i.id === 'g1').step_id === 'st1', 'Schritte getauscht, Zutaten bleiben an ihrem Schritt');
+ok(s2.pos < s1.pos && s1.pos < step3.pos && db.recipe_ingredient.find(i => i.id === 'g1').step_id === 'st1', 'Schritte getauscht, Zutaten bleiben an ihrem Schritt');
 ok((await page.locator('.steps li').nth(0).textContent()).startsWith('Mit Oregano') && await page.locator('#ingredients .ing').count() === 4, 'Detail zeigt neue Reihenfolge und 4 Zutaten');
 await page.locator('#toast .toast-action').click();
 ok(await waitDb(() => !db.item.some(i => i.name === 'Basilikum') && db.ingredient_option.length === 5 && !db.recipe_step.some(s => s.text === 'Mit Basilikum belegen.') && db.recipe_step.find(s => s.id === 'st1').pos === 1, 'Undo'),
@@ -230,14 +235,66 @@ const before = JSON.stringify([db.recipe_ingredient, db.ingredient_option]);
 await page.click('#saveRecipe');
 await page.waitForSelector('#variants');
 ok(db.recipe.find(r => r.id === 'r-fam').minutes === 50 && JSON.stringify([db.recipe_ingredient, db.ingredient_option]) === before, 'Editor: Speichern lässt Slots und Varianten unangetastet');
-await page.goto(h.base + '#rezept/' + neu.id);
-await page.waitForSelector('#editRecipe');
+
+/* ---------- Editor: Slot, Rollen, Variante, Schritt-Art, Unterrezept ---------- */
+await page.click('#editRecipe');
+await page.waitForSelector('#rName');
+const belag = page.locator('[data-row="f2"]');
+await belag.locator('summary').click();
+await belag.locator('input[aria-label="Alternative"]').fill('tomaten');
+await belag.locator('.hits button', { hasText: 'Passierte Tomaten' }).click();
+ok(await belag.locator('select[aria-label="Rolle von Passierte Tomaten"]').inputValue() === 'geht_auch' && await belag.locator('.opt-edit').count() === 3, 'Slot: neue Option kommt als „geht auch“ dazu, Karte bleibt offen');
+await belag.locator('select[aria-label="Rolle von Passierte Tomaten"]').selectOption('bevorzugt');
+await belag.locator('button[aria-label="Passierte Tomaten nach oben"]').click();
+await belag.locator('input[aria-label="Hinweis zu Passierte Tomaten"]').fill('5 Min einkochen');
+await h.shot('m35-4-editor-slot');
+await page.click('#addStep');
+await page.locator('#rSteps textarea').fill('Belegen und backen.');
+await page.locator('select[aria-label="Art von Schritt 1"]').selectOption('nebenbei');
+await page.locator('input[aria-label="Tipp zu Schritt 1"]').fill('Blech vorheizen.');
+await page.click('#addVariant');
+const neueVar = page.locator('#rVariants li[data-variant]').last();
+await page.click('#saveRecipe');
+ok(await until(() => document.querySelector('#toast')?.textContent.includes('braucht einen Namen'), 'Variante'), 'Variante ohne Namen wird abgelehnt');
+await neueVar.locator('input[aria-label="Name der Variante"]').fill('Tofu');
+await neueVar.locator('.chips button', { hasText: 'Tofu' }).click();
+await neueVar.locator('input[aria-label="Zutat der Variante"]').fill('oregano');
+await neueVar.locator('.hits button', { hasText: 'Oregano' }).click();
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'Editor bleibt so breit wie das iPhone');
+await neueVar.scrollIntoViewIfNeeded();
+await h.shot('m35-5-editor-variante');
+await page.click('#saveRecipe');
+await page.waitForSelector('#ingredients');
+const opts = db.ingredient_option.filter(o => o.ingredient_id === 'f2').sort((a, b) => a.pos - b.pos);
+ok(opts.map(o => `${o.item_id}:${o.role}`).join() === 'i-tom:bevorzugt,i-tofu:bevorzugt,i-lauch:extra' && opts[0].hint === '5 Min einkochen', 'Slot gespeichert: Reihenfolge, Rollen, Hinweis');
+const tofuVar = db.recipe_variant.find(v => v.name === 'Tofu');
+ok(db.variant_choice.some(c => c.variant_id === tofuVar?.id && c.option_id === 'fo3') && db.recipe_ingredient.some(i => i.variant_id === tofuVar.id), 'Variante gespeichert: Vorauswahl und Zusatzzutat');
+ok(db.recipe_step.some(x => x.recipe_id === 'r-fam' && x.kind === 'nebenbei' && x.tip === 'Blech vorheizen.') && (await text('.steps')).includes('Läuft nebenbei'), 'Schritt-Art und Tipp gespeichert und sichtbar');
+await page.locator('#toast .toast-action').click();
+ok(await waitDb(() => !db.recipe_variant.some(v => v.name === 'Tofu') && db.ingredient_option.length === JSON.parse(before)[1].length, 'Undo Slot'), 'Rückgängig nimmt Slot, Variante und Schritt zurück');
+await page.goto(h.base + '#bearbeiten/' + neu.id);
+await page.waitForSelector('#rName');
+await page.fill('#ingQ', 'hefeteig');
+await page.locator('#ingHits button', { hasText: 'Unterrezept' }).click();
+await page.check('#rIsSub');
+await page.fill('#rBaseAmount', '250');
+await page.fill('#rBaseUnit', 'g');
+await page.click('#saveRecipe');
+await page.waitForSelector('#ingredients');
+ok(db.ingredient_option.some(o => o.recipe_id === 'r-teig' && Number(o.amount) === 480 && o.unit === 'g') && db.recipe.find(r => r.id === neu.id).base_amount === 250, 'Unterrezept als Zutat (480 g) und eigene Basismenge gespeichert');
 
 /* ---------- Archivieren ---------- */
 await page.click('#editRecipe');
 await page.click('#archiveRecipe');
 await page.waitForSelector('#recipeList li[data-recipe]');
 ok(db.recipe.find(r => r.id === neu.id).archived === true && !(await ids()).includes(neu.id), 'Archiviert → nicht mehr in der Liste');
+await page.click('#newRecipe');
+await page.fill('#rName', 'tofu-pfanne');
+await page.click('#saveRecipe');
+ok(await until(() => document.querySelector('#toast')?.textContent.includes('archiviertes Gericht'), 'Archiv'), 'Name im Archiv vergeben: verständliche Meldung');
+await page.locator('#toast .toast-action').click();
+ok(await waitDb(() => db.recipe.some(r => r.name === 'tofu-pfanne') && db.recipe.find(r => r.id === neu.id).name === 'Tofu-Pfanne (alt)', 'Umbenennen'), '„Altes umbenennen“ gibt den Namen frei und speichert');
+await page.waitForSelector('#editRecipe');
 
 ok(!/\bnull\b|undefined|NaN/.test(await page.locator('#view').innerText()), 'Kein „null“/„undefined“ im sichtbaren Text');
 const errs = h.errors.filter(e => !/WebSocket/.test(e));

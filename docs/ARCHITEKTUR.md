@@ -29,7 +29,7 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `js/views/katalog.js` | Katalog unter Mehr: alle Artikel nach Kategorie, Filter, Tipp öffnet das Artikel-Sheet. |
 | `js/views/kochen.js` | Gerichteliste: Suche, Filter (jetzt kochbar, lange nicht gegessen, ungeprüft, Tags). |
 | `js/views/rezept.js` | Gericht im Detail (`#rezept/<id>`): Variante und Personen bzw. Portionen wählen (Auswahl gilt auch im Kochmodus), Zutaten mit Ampel und Text, Unterrezepte, Schritte, „ungeprüft“ bestätigen. |
-| `js/views/rezepteditor.js` | Gericht anlegen/bearbeiten (`#bearbeiten/<id>`, `#bearbeiten/neu`), speichert alles in einem Schritt mit Rückgängig. |
+| `js/views/rezepteditor.js` | Gericht anlegen/bearbeiten (`#bearbeiten/<id>`, `#bearbeiten/neu`): Schritte mit Art und Tipp, Zutaten als aufklappbare Karten (Alternativen, Rollen, pro Person), Varianten, Unterrezepte. Speichert alles in einem Schritt mit Rückgängig. |
 | `js/views/kochmodus.js` | Kochmodus im Vollbild (`#kochmodus/<id>`): ein Schritt pro Screen, Unterrezepte zuerst, Schritt-Art und Tipp; Variante ohne eigene Schritte zeigt ihre Notiz als Anleitung; Timer, Display bleibt an, „fast alle“-Chips. |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS und Grants, mehrfach ausführbar. Mail-Platzhalter `__TOBI_EMAIL__`, `__SARAH_EMAIL__`. |
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
@@ -37,7 +37,7 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `supabase/update_gewuerze.sql` | Nachtrag für bestehende Datenbanken: Nelken und Kurkuma auf Gewürze & Basics / Basic. |
 | `supabase/umbau_familien.sql`, `scripts/umbau.mjs` | Einmaliger Umbau M3.5 für die bestehende Datenbank: `node scripts/umbau.mjs <Ziel>` baut daraus und aus dem M3.5-Block in `schema.sql` ein Skript für den SQL Editor. Es sichert die alten Tabellen vorher im Schema `sicherung_m35`. |
 | `supabase/check.sql` | Prüfabfrage nach dem Setup (RLS an, Grants da, anonym gesperrt, Mitglieder, Realtime). |
-| `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `umbau.test.mjs` (Rezepte-Umbau an erfundenen Altdaten), `pg.mjs` (PGlite-Helfer). |
+| `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `speichern.test.mjs` (Gericht speichern/zurücknehmen in PGlite), `umbau.test.mjs` (Rezepte-Umbau an erfundenen Altdaten), `pg.mjs` (PGlite-Helfer). |
 
 ## Datenmodell (Kurzfassung)
 Alle Tabellen hängen an `household_id` (Standardwert `my_household()`), RLS: nur der eigene Haushalt.

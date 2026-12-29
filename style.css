@@ -231,8 +231,15 @@ input[type=text].short { width: 6.5em; padding: 0 10px; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); }
 ul.plain, ol.edit-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ing-edit select { width: auto; flex: 1; min-width: 8em; }
+.ing-edit .row { min-width: 0; }
 .ing-edit input[type=text]:not(.short) { flex: 1; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-#ingHits .item-main { padding: 10px 0; }
+.hits .item-main { padding: 10px 0; }
+.fold summary { cursor: pointer; list-style: none; display: grid; gap: 2px; min-height: var(--tap); align-content: center; overflow-wrap: anywhere; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold[open] > summary { margin-bottom: 10px; }
+.opt-edit { gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.new-item { gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
+input[type=text].short.emoji-in { width: 4.5em; }
 
 /* Zutatenliste mit Verfügbarkeit */
 .ings li.ing { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px 6px 12px; }

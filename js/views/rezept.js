@@ -49,7 +49,7 @@ function slotText({ ing, options, want, used, status }) {
   const names = f => options.filter(f).map(o => o.name).join(', ');
   const main = status === 'ersatz' ? `${used.name} statt ${want.name}` : used?.via ? `${used.via.name} (${used.name})` : used?.name;
   const other = names(o => o !== used && !(status === 'ersatz' && o === want) && o.role !== 'extra' && o.name !== used?.name), extra = names(o => o.role === 'extra');
-  return [[ing.name ? main : null, ing.note].filter(Boolean).join(' · '), [other && `oder ${other}`, extra && `extra: ${extra}`].filter(Boolean).join(' · ')].filter(Boolean);
+  return [[ing.name || status === 'ersatz' ? main : null, ing.note].filter(Boolean).join(' · '), [other && `oder ${other}`, extra && `extra: ${extra}`].filter(Boolean).join(' · ')].filter(Boolean);
 }
 
 // Zutatenzeile (Detail und Kochmodus). factor skaliert gemeinsame Mengen, pro-Person-Mengen gelten für eine Person.

@@ -3,6 +3,7 @@
 #   Syntax  – node --check für alle Skripte
 #   Logik   – Suche, Vorschläge, Datumslogik, Buchungsplanung (reines Node)
 #   Umbau   – altes Rezept-Schema mit erfundenen Daten → Familien, Varianten, Slots (Abbruch ohne Änderung, wiederholbar)
+#   Speichern – Gericht speichern und zurücknehmen in echtem Postgres (Slots, Varianten, Historie)
 #   Schema  – supabase/schema.sql in echtem Postgres (PGlite): RLS, Grants, Trennung nach Haushalt
 #   Browser – App im iPhone-Format mit nachgebautem Supabase: Login, Tabs, Prüfung, Offline-Start, Vorrat inkl. Realtime, Gerichte + Kochmodus
 set -euo pipefail
@@ -20,6 +21,8 @@ echo "### Logik"
 node tests/logic.test.mjs | grep -v '^OK'
 echo "### Schema"
 node tests/schema.test.mjs | grep -v '^OK'
+echo "### Speichern"
+node tests/speichern.test.mjs | grep -v '^OK'
 echo "### Umbau"
 node tests/umbau.test.mjs | grep -v '^OK'
 echo "### Browser"

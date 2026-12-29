@@ -157,22 +157,22 @@ ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === nu
   ok(R.recipeList(data, { longAgo: true }).map(x => x.r.id).join() === 'r2', 'Filter „lange nicht gegessen“ (vor 3 Tagen gegessen fällt raus, nie gegessen bleibt)');
   ok(R.recipeList(data, { query: 'schüs' }).length === 1 && R.recipeList(data, { query: 'bwol' }).length === 0 && R.recipeList(data, { query: 'bowll' }).length === 1 && R.recipeList(data, { tags: ['vegan'] }).length === 1 && R.recipeList(data, { unreviewed: true }).map(x => x.r.id).join() === 'r1', 'Suche über Alias und mit Tippfehler, Tag-Filter, „ungeprüft“');
 
-  // Speichern: Schritt neu, Zutat an neuen Schritt, eine Zutat weg, Feld geändert
-  const steps = [{ id: 's1', recipe_id: 'r1', pos: 1, text: 'Kochen' }];
-  const draft = {
-    fields: { name: 'Bowl', servings: 3 },
-    steps: [{ id: 's1', text: 'Kochen' }, { text: 'Anrichten' }],
-    ingredients: [{ id: 'g1', category_id: 'c-prot', step: 1 }, { id: 'g2', item_id: 'reis', amount: 150, unit: 'g', step: 0 }, { item_id: 'tofu', amount: 200, unit: 'g', step: 1 }]
-  };
-  const ops = R.planRecipeSave(rec, draft, { steps, ingredients, options });
+  // Speichern (Reihenfolge und Rückgängig in echtem Postgres: speichern.test.mjs)
+  const steps = [{ id: 's1', recipe_id: 'r1', pos: 1, text: 'Kochen', kind: 'aktiv', tip: null }];
+  const rowsOf = ids => ingredients.filter(i => ids.includes(i.id)).map(i => ({ ...i, options: options.filter(o => o.ingredient_id === i.id) }));
+  const stateNow = { steps, ingredients, options };
+  ok(R.planRecipeSave(rec, { fields: { name: 'Bowl' }, steps, ingredients: rowsOf(['g1', 'g2', 'g3', 'g4']) }, stateNow).length === 0, 'Nichts geändert → keine Buchung');
+  const [r1, r2] = rowsOf(['g1', 'g2']);
+  const ops = R.planRecipeSave(rec, { fields: { name: 'Bowl', servings: 3 }, steps: [...steps, { id: 's2', text: 'Anrichten' }],
+    ingredients: [r2, { ...r1, step_id: 's2' }, { id: 'neu', step_id: 's2', options: [{ id: 'no', item_id: 'tofu', amount: 200, unit: 'g' }] }] }, stateNow);
   const kinds = ops.map(o => `${o.table}:${o.before ? (o.after ? 'upd' : 'del') : 'ins'}`);
-  ok(kinds.join() === 'ingredient_option:del,recipe_ingredient:del,ingredient_option:del,recipe_ingredient:del,recipe:upd,recipe_step:ins,recipe_ingredient:upd,recipe_ingredient:upd,recipe_ingredient:ins,ingredient_option:ins',
-    'Speichern plant: gelöschte Zutaten zuerst, dann Rezept, neuer Schritt, Zutaten' + ' (' + kinds.join() + ')');
-  const newStep = ops.find(o => o.table === 'recipe_step').after;
-  const tofuOpt = ops.find(o => o.after?.item_id === 'tofu').after;
-  ok(ops.find(o => o.after?.id === tofuOpt.ingredient_id).after.step_id === newStep.id && newStep.pos === 2, 'Neue Zutat zeigt auf den neuen Schritt');
-  ok(R.planRecipeSave(rec, { fields: { name: 'Bowl' }, steps: [{ id: 's1', text: 'Kochen' }], ingredients: ingredients.filter(i => i.recipe_id === 'r1').map(i => ({ ...options.find(o => o.ingredient_id === i.id), ...i, step: null })) }, { steps, ingredients, options }).length === 0,
-    'Nichts geändert → keine Buchung');
+  ok(kinds.join() === 'ingredient_option:del,ingredient_option:del,recipe_ingredient:del,recipe_ingredient:del,recipe:upd,recipe_step:ins,recipe_ingredient:upd,recipe_ingredient:ins,ingredient_option:ins',
+    'Speichern bucht nur Geändertes, Löschen zuerst (' + kinds.join() + ')');
+  ok(ops.find(o => o.after?.id === 'g1').after.pos === 2 && ops.find(o => o.after?.id === 'neu').after.pos === 3, 'Reihenfolge: nur verschobene Zeilen bekommen eine neue Position');
+  const tidy = R.tidyOptions([{ id: 'x', role: 'extra', member_id: 'a' }, { id: 'y', role: 'geht_auch', member_id: 'a' }, { id: 'z', role: 'extra', member_id: 'b' }]);
+  ok(tidy.map(o => o.id + ':' + o.role).join() === 'y:bevorzugt,x:extra,z:bevorzugt', 'Optionen: Bevorzugtes zuerst, je Person immer eins');
+  const split = R.splitByPerson([{ id: 'x', item_id: 'tofu', role: 'bevorzugt' }], ['a', 'b']);
+  ok(split.length === 2 && split[0].id === 'x' && split[1].id !== 'x' && R.splitByPerson(split, null).length === 1, 'Pro Person: Optionen verdoppeln und wieder zusammenlegen');
 
   // Slots: Pflicht, Rollen, Personen, Unterrezept
   const slot = (list, have, required = true) => R.availability({ id: 'p' }, { items: its, categories: cats, recipes: [{ id: 'teig', name: 'Teig' }], plan: [], variants: [], choices: [],

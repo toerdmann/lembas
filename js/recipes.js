@@ -175,42 +175,76 @@ const del = (table, row) => ({ table, before: row, after: null });
 // Neues Rezept (leer) – Name muss eindeutig sein
 export const planNewRecipe = fields => [ins('recipe', { aliases: [], tags: [], cuisine: null, servings: 2, minutes: null, note: null, reviewed: true, archived: false, ...fields })];
 
-// Rezept speichern: Felder + Schritte + Zutaten aus dem Formular gegen den aktuellen Stand abgleichen.
-// draft = { fields, steps: [{ id?, text }], ingredients: [{ id?, item_id|category_id, amount, unit, required, step (Index|null), note }] }
-// Slots kann der Editor noch nicht ändern: { id, locked: true, step } behält alles außer Schritt und Reihenfolge.
-export function planRecipeSave(recipe, draft, { steps, ingredients, options }) {
-  const ops = [];
+// Rezept speichern: den Entwurf gegen den aktuellen Stand abgleichen. Jede Zeile im Entwurf hat eine Id, neue eine frisch erzeugte.
+// draft = { fields,
+//   steps: [{ id, text, kind, tip }],
+//   variants: [{ id, name, note, choices: [Options-Id] }],
+//   ingredients: [{ id, variant_id, name, required, per_person, note, step_id,
+//                   options: [{ id, item_id|category_id|recipe_id, amount, unit, role, member_id, hint }] }] }
+const stepShape = s => ({ text: s.text, kind: s.kind || 'aktiv', tip: s.tip || null });
+const variantShape = v => ({ name: v.name, note: v.note || null });
+const rowShape = i => ({ variant_id: i.variant_id || null, name: i.name || null, required: i.required !== false, per_person: !!i.per_person, note: i.note || null, step_id: i.step_id || null });
+const optShape = o => ({ item_id: o.item_id || null, category_id: o.category_id || null, recipe_id: o.recipe_id || null,
+  amount: o.amount == null ? null : Number(o.amount), unit: o.unit || null, role: o.role || 'bevorzugt', member_id: o.member_id || null, hint: o.hint || null });
+
+export function planRecipeSave(recipe, draft, { steps, ingredients, options, variants = [], choices = [], plan = [] }) {
+  // Liste abgleichen. pos bleibt, solange die Reihenfolge stimmt: So ändert Speichern nur, was wirklich anders ist.
+  const sync = (table, old, list, shape, extra = {}) => {
+    let last = -1;
+    return list.flatMap(d => {
+      const o = old.find(x => x.id === d.id);
+      const pos = o && o.pos > last ? o.pos : last + 1;
+      last = pos;
+      const next = { ...shape(d), pos };
+      if (!o) return [ins(table, { id: d.id, ...extra, ...next })];
+      return JSON.stringify({ ...shape(o), pos: o.pos }) === JSON.stringify(next) ? [] : [upd(table, o, next)];
+    });
+  };
+  const gone = (old, list) => old.filter(o => !list.some(d => d.id === o.id));
+  const rows = draft.ingredients, drafts = draft.variants || [];
+  const oldSteps = stepsOf(recipe, steps), oldVars = variantsOf(recipe, variants);
+  const oldRows = ingredients.filter(i => i.recipe_id === recipe.id).sort((a, b) => a.pos - b.pos);
+  const oldOpts = oldRows.flatMap(i => optionsOf(i, options)), newOpts = rows.flatMap(g => g.options);
+  const goneVars = gone(oldVars, drafts);
+  const oldChoices = choices.filter(c => oldVars.some(v => v.id === c.variant_id));
+  const newChoices = drafts.flatMap(v => (v.choices || []).filter(id => newOpts.some(o => o.id === id)).map(option_id => ({ variant_id: v.id, option_id })));
+  const same = (a, b) => a.variant_id === b.variant_id && a.option_id === b.option_id;
   const sameFields = Object.entries(draft.fields).every(([k, v]) => JSON.stringify(recipe[k] ?? null) === JSON.stringify(v ?? null));
-  if (!sameFields) ops.push(upd('recipe', recipe, draft.fields));
-  const oldSteps = stepsOf(recipe, steps), oldIngs = ingredientsOf(recipe, ingredients);
-  // Schritte: vorhandene anpassen, neue anlegen; Ids merken, damit Zutaten darauf zeigen können
-  const stepIds = draft.steps.map((s, i) => {
-    const old = s.id && oldSteps.find(o => o.id === s.id);
-    if (old) { if (old.text !== s.text || old.pos !== i + 1) ops.push(upd('recipe_step', old, { text: s.text, pos: i + 1 })); return old.id; }
-    const op = ins('recipe_step', { recipe_id: recipe.id, pos: i + 1, text: s.text, kind: 'aktiv', tip: null });
-    ops.push(op);
-    return op.after.id;
+  // Erst löschen (von innen nach außen), dann schreiben (von außen nach innen), damit jeder Verweis gültig ist – auch rückwärts beim Rückgängig.
+  // Gegessenes einer gelöschten Variante bleibt beim Gericht.
+  return [
+    ...oldChoices.filter(c => !newChoices.some(n => same(c, n))).map(c => del('variant_choice', c)),
+    ...gone(oldOpts, newOpts).map(o => del('ingredient_option', o)),
+    ...gone(oldRows, rows).map(i => del('recipe_ingredient', i)),
+    ...plan.filter(p => goneVars.some(v => v.id === p.variant_id)).map(p => upd('plan_entry', p, { variant_id: null })),
+    ...goneVars.map(v => del('recipe_variant', v)),
+    ...(sameFields ? [] : [upd('recipe', recipe, draft.fields)]),
+    ...sync('recipe_step', oldSteps, draft.steps, stepShape, { recipe_id: recipe.id }),
+    ...sync('recipe_variant', oldVars, drafts, variantShape, { recipe_id: recipe.id, reviewed: true }),
+    ...[null, ...drafts.map(v => v.id)].flatMap(id => sync('recipe_ingredient', oldRows, rows.filter(g => (g.variant_id || null) === id), rowShape, { recipe_id: recipe.id })),
+    // Reihenfolge der Optionen gilt je Person
+    ...rows.flatMap(g => [...new Set(g.options.map(o => o.member_id ?? null))].flatMap(m =>
+      sync('ingredient_option', oldOpts, g.options.filter(o => (o.member_id ?? null) === m), optShape, { ingredient_id: g.id }))),
+    ...newChoices.filter(n => !oldChoices.some(c => same(c, n))).map(n => ins('variant_choice', n)),
+    ...gone(oldSteps, draft.steps).map(o => del('recipe_step', o))
+  ];
+}
+
+// Optionen einer Zeile im Entwurf ordnen: je Person Bevorzugtes zuerst, dann „geht auch“, dann „nur extra“.
+// Eine einzelne Option ist immer die bevorzugte; ohne bevorzugte rückt die erste „geht auch“ nach.
+const ROLES = ['bevorzugt', 'geht_auch', 'extra'];
+export function tidyOptions(options) {
+  const groups = [...new Set(options.map(o => o.member_id ?? null))];
+  return groups.flatMap(m => {
+    const list = options.filter(o => (o.member_id ?? null) === m).map(o => ({ ...o }));
+    if (list.length === 1) list[0].role = 'bevorzugt';
+    else if (!list.some(o => o.role === 'bevorzugt')) { const next = list.find(o => o.role === 'geht_auch'); if (next) next.role = 'bevorzugt'; }
+    return list.sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
   });
-  // Zeile und ihre Option einzeln abgleichen; beide Seiten in dieselbe Form bringen, damit fehlende Felder nicht als Änderung zählen
-  const rowShape = (o, pos, step_id) => ({ required: o.required !== false, step_id: step_id ?? null, pos, note: o.note || null });
-  const optShape = o => ({ item_id: o.item_id || null, category_id: o.item_id ? null : o.category_id || null, amount: o.amount == null ? null : Number(o.amount), unit: o.unit || null });
-  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
-  const ingOps = [];
-  draft.ingredients.forEach((g, i) => {
-    const step_id = g.step != null ? stepIds[g.step] : null;
-    const old = g.id && oldIngs.find(o => o.id === g.id);
-    if (!old) {
-      const op = ins('recipe_ingredient', { recipe_id: recipe.id, variant_id: null, name: null, per_person: false, ...rowShape(g, i, step_id) });
-      ingOps.push(op, ins('ingredient_option', { ingredient_id: op.after.id, recipe_id: null, member_id: null, role: 'bevorzugt', hint: null, pos: 0, ...optShape(g) }));
-      return;
-    }
-    const row = rowShape(g.locked ? old : g, i, step_id);
-    if (differs(rowShape(old, old.pos, old.step_id), row)) ingOps.push(upd('recipe_ingredient', old, row));
-    const opt = !g.locked && optionsOf(old, options)[0];
-    if (opt && differs(optShape(opt), optShape(g))) ingOps.push(upd('ingredient_option', opt, optShape(g)));
-  });
-  // Reihenfolge: erst gelöschte Zutaten, dann Schritte (neu/geändert sind schon drin), dann Zutaten, zuletzt gelöschte Schritte
-  const goneIngs = oldIngs.filter(o => !draft.ingredients.some(g => g.id === o.id)).flatMap(o => [...optionsOf(o, options).map(x => del('ingredient_option', x)), del('recipe_ingredient', o)]);
-  const goneSteps = oldSteps.filter(o => !draft.steps.some(s => s.id === o.id)).map(o => del('recipe_step', o));
-  return [...goneIngs, ...ops, ...ingOps, ...goneSteps];
+}
+// Zeile auf „pro Person“ umstellen (jede Person bekommt dieselben Optionen) oder zurück (doppelte fallen weg)
+export function splitByPerson(options, memberIds) {
+  if (memberIds) return tidyOptions(memberIds.flatMap((m, i) => options.map(o => ({ ...o, id: i ? uuid() : o.id, member_id: m }))));
+  const target = o => o.item_id || o.category_id || o.recipe_id;
+  return tidyOptions(options.filter((o, i) => options.findIndex(x => target(x) === target(o)) === i).map(o => ({ ...o, member_id: null })));
 }
