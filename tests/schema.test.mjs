@@ -4,7 +4,7 @@
 // Realtime-Publication) werden nachgebaut.
 import { supabaseLike, SQL, makeCheck } from './pg.mjs';
 
-const { schema, check, katalog, zaehlwort } = SQL;
+const { schema, check, katalog, zaehlwort, gewuerze } = SQL;
 const TOBI = { sub: '11111111-1111-1111-1111-111111111111', email: 'Tobi@Example.com' };
 const SARAH = { sub: '22222222-2222-2222-2222-222222222222', email: 'sarah@example.com' };
 const FREMD = { sub: '33333333-3333-3333-3333-333333333333', email: 'fremd@example.com' };
@@ -116,6 +116,17 @@ ok((await db.query(`select count(*)::int n from item where tracking = 'frisch' a
 const unitOf = async n => (await db.query(`select count_unit from item where name = $1`, [n])).rows[0]?.count_unit;
 ok(await unitOf('Paprika') === 'stueck' && await unitOf('Frühlingszwiebeln') === 'bund' && await unitOf('Kokosmilch') === 'dose' && await unitOf('Nudeln') === 'packung',
   'Startkatalog: Zählwörter (Paprika Stück, Frühlingszwiebeln Bund, Kokosmilch Dose, Nudeln Packung)');
+// Nachtrag Gewürze: falsch einsortierte Artikel umstellen (zweimal), selbst gewähltes Emoji und Status bleiben
+await db.exec(`insert into item (household_id, name, category_id, emoji, location, tracking)
+  select household_id, v.name, id, v.emoji, 'vorrat', 'vorrat' from category, (values ('Nelken', '🥫'), ('Kurkuma', '🟡')) as v(name, emoji)
+  where category.name = 'Konserven & Vorrat' and household_id = '00000000-0000-0000-0000-000000000001'`);
+await db.exec(gewuerze);
+await db.exec(`update item set basic_status = 'fast_alle' where name = 'Nelken'`);
+await db.exec(gewuerze);
+const spices = (await db.query(`select i.name, i.emoji, i.tracking, i.basic_status, c.name as kat from item i join category c on c.id = i.category_id where i.name in ('Nelken', 'Kurkuma') order by i.name`)).rows;
+ok(spices.map(s => Object.values(s).join('|')).join() === 'Kurkuma|🟡|basic|ok|Gewürze & Basics,Nelken|🌿|basic|fast_alle|Gewürze & Basics', 'update_gewuerze.sql: Nelken und Kurkuma sind Basics (wiederholbar)');
+await db.exec(`delete from item where name in ('Nelken', 'Kurkuma')`);
+
 // Nachtrag für schon eingespielte Kataloge: alles auf Packung zurück, dann update_zaehlwort.sql (zweimal)
 await db.exec(`update item set count_unit = 'packung'`);
 await db.exec(zaehlwort);

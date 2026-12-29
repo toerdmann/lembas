@@ -62,6 +62,8 @@ const RULES = [
   [/tofu|hack|gyros|seitan|tempeh|schnitzel|nugget|bratling|patty|patties|veggie|vegan.*(wurst|aufschnitt)|salami|wurst|falafel/, { category: 'Protein', tracking: 'frisch', location: 'kuehlschrank', days: 14 }],
   [/kaese|joghurt|quark|sahne|creme|skyr|mozzarella|feta|halloumi|butter|margarine|frischkaese/, { category: 'Milchprodukte & Käse', tracking: 'frisch', location: 'kuehlschrank', days: 14 }],
   [/drink|(?<!kokos)milch|hafer/, { category: 'Pflanzendrinks', tracking: 'vorrat', location: 'vorrat' }],
+  // Gewürze vor Gemüse: „Koriander gemahlen“ ist ein Basic, frischer Koriander nicht
+  [/\b(gewuerz)?nelken?\b|kurkuma|kuemmel\b|kardamom|\bmuskat(nuss|bluete)?\b|lorbeer|masala|sternanis|\banis\b|\bpiment\b|rosmarin\b|thymian\b|majoran|oregano|bohnenkraut|\bsafran\b|\bsumach?\b|zatar|bockshornklee|cayenne|(koriander|ingwer|fenchel|senf|knoblauch|zwiebel) ?(samen|saat|koerner|pulver|gemahlen)/, { category: 'Gewürze & Basics', tracking: 'basic', location: 'vorrat' }],
   [/salat|kohl|pilz|lauch|gemuese|spargel|aubergine|fenchel|ruebe|rettich|radieschen|kraeuter|petersilie|basilikum|koriander|ingwer|chili frisch|mangold|pak choi|erbsen frisch|bohnen gruen|zuckerschoten|okra/, { category: 'Gemüse', tracking: 'frisch', location: 'kuehlschrank', days: 7 }],
   [/beere|birne|traube|orange|mandarine|mango|kiwi|melone|ananas|pfirsich|nektarine|pflaume|kirsche|obst/, { category: 'Obst', tracking: 'frisch', location: 'vorrat', days: 7 }],
   [/brot|broetchen|toast|baguette|croissant|ciabatta|fladen|teig|wrap|tortilla/, { category: 'Brot & Backwaren', tracking: 'frisch', location: 'vorrat', days: 5 }],

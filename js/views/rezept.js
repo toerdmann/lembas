@@ -17,7 +17,7 @@ export function render(root, { params, setTitle }) {
     if (!state.loaded) { root.replaceChildren(el('p', { class: 'muted' }, 'Lädt …')); return; }
     if (!r) { root.replaceChildren(el('a', { href: '#kochen', class: 'back' }, '‹ Gerichte'), el('p', { class: 'muted' }, 'Dieses Gericht gibt es nicht (mehr).')); return; }
     setTitle(r.name);
-    root.replaceChildren(...view(r));
+    root.replaceChildren(...view(r).filter(Boolean));
   };
   draw();
   return onChange(draw);

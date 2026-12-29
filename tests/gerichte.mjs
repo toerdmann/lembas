@@ -23,7 +23,7 @@ const fixtures = {
   recipe: [
     { id: 'r-pizza', name: 'Pizza', aliases: [], tags: ['vegetarisch'], cuisine: 'Mediterran', servings: 2, minutes: 40, note: 'Entwurf', reviewed: false, archived: false },
     { id: 'r-suppe', name: 'Lauchsuppe', aliases: [], tags: ['resteauglich'], cuisine: null, servings: 2, minutes: null, note: null, reviewed: true, archived: false },
-    { id: 'r-moussaka', name: 'Moussaka', aliases: [], tags: ['Wunschliste'], cuisine: 'Mediterran', servings: 2, minutes: null, note: null, reviewed: false, archived: false }],
+    { id: 'r-moussaka', name: 'Moussaka', aliases: [], tags: ['Wunschliste'], cuisine: 'Mediterran', servings: 2, minutes: null, note: 'Quelle: https://www.example.com/rezepte/' + '3274371486501413'.repeat(6) + '.html', reviewed: false, archived: false }],
   recipe_step: [
     { id: 'st1', recipe_id: 'r-pizza', pos: 1, text: 'Teig ausrollen und mit Tomaten bestreichen.' },
     { id: 'st2', recipe_id: 'r-pizza', pos: 2, text: 'Mit Oregano würzen und ca. 12 Min backen.' }],
@@ -68,6 +68,18 @@ await page.locator('#recipeFilters button', { hasText: 'resteauglich' }).click()
 await page.fill('#rq', 'mousaka');
 ok(await until(() => [...document.querySelectorAll('#recipeList li[data-recipe]')].map(l => l.dataset.recipe).join() === 'r-moussaka', 'Suche'), 'Suche mit Tippfehler „mousaka“ findet Moussaka');
 await page.click('#rqClear');
+
+/* ---------- Detail mit leeren Teilen und langem Link ---------- */
+await page.locator('li[data-recipe="r-suppe"] a').click();
+await page.waitForSelector('#ingredients');
+ok(!/\bnull\b|undefined/.test(await page.locator('#view').innerText()), 'Geprüftes Gericht ohne Schritte und Notiz: kein „null“ im Text');
+await page.goBack();
+await page.locator('li[data-recipe="r-moussaka"] a').click();
+await page.waitForSelector('.note');
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'Langer Link in der Notiz bricht um, Seite bleibt so breit wie das iPhone');
+await h.shot('m3-5-langer-link');
+await page.goBack();
+await page.waitForSelector('#recipeList li[data-recipe]');
 
 /* ---------- Detail ---------- */
 await pizzaRow.locator('a').click();

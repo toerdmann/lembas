@@ -8,7 +8,8 @@ export const SQL = {
   schema: sql('schema.sql').replace('__TOBI_EMAIL__', 'tobi@example.com').replace('__SARAH_EMAIL__', 'sarah@example.com'),
   check: sql('check.sql'),
   katalog: sql('katalog.sql'),
-  zaehlwort: sql('update_zaehlwort.sql')
+  zaehlwort: sql('update_zaehlwort.sql'),
+  gewuerze: sql('update_gewuerze.sql')
 };
 
 export async function supabaseLike() {

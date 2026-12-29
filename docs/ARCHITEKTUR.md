@@ -34,6 +34,7 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS und Grants, mehrfach ausführbar. Mail-Platzhalter `__TOBI_EMAIL__`, `__SARAH_EMAIL__`. |
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
 | `supabase/update_zaehlwort.sql` | Nachtrag für bestehende Datenbanken: Spalte `item.count_unit` + Zählwörter für den Startkatalog. |
+| `supabase/update_gewuerze.sql` | Nachtrag für bestehende Datenbanken: Nelken und Kurkuma auf Gewürze & Basics / Basic. |
 | `scripts/seed/` | Import der Essens-Historie: `import.mjs <iCloud-Ordner>` schreibt `seed/seed_import.sql` (bleibt dort, nie ins Repo). `build.mjs` = Logik, `entwuerfe.mjs` = Rezept-Entwürfe. |
 | `supabase/check.sql` | Prüfabfrage nach dem Setup (RLS an, Grants da, anonym gesperrt, Mitglieder, Realtime). |
 | `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `seed.test.mjs` (Import mit erfundenen Daten), `pg.mjs` (PGlite-Helfer). |

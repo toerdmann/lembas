@@ -40,6 +40,10 @@ ok(sg('Hafermilch').category_id === 'c-drink', '„Hafermilch“ → Pflanzendri
 ok(sg('Kokosmilch').category_id === 'c-kons', '„Kokosmilch“ → Konserven (nicht Pflanzendrink)');
 ok(sg('Spülmaschinentabs').tracking === 'nicht_tracken', '„Spülmaschinentabs“ → nicht tracken');
 ok(sg('Fenchel').category_id === 'c-gem' && sg('Fenchel').tracking === 'frisch', '„Fenchel“ → Gemüse, frisch');
+for (const g of ['Nelken', 'Kurkuma', 'Kreuzkümmel', 'Kümmel', 'Kardamom', 'Muskatnuss', 'Lorbeerblätter', 'Garam Masala', 'Sternanis', 'Rosmarin', 'Majoran', 'Koriandersamen', 'Ingwerpulver', 'Koriander gemahlen'])
+  ok(sg(g).category_id === 'c-gew' && sg(g).tracking === 'basic', `„${g}“ → Gewürze & Basics, Basic`);
+for (const g of ['Koriander', 'Ingwer', 'Muskatkürbis'])
+  ok(sg(g).tracking !== 'basic', `„${g}“ (frisch) wird kein Basic`);
 ok(sg('Irgendwas').category_id === 'c-kons' && sg('Irgendwas').tracking === 'vorrat', 'Unbekanntes → Konserven & Vorrat');
 
 /* ---------- Datum ---------- */

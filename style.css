@@ -216,7 +216,7 @@ a.item-main { color: inherit; text-decoration: none; }
 .item-name { white-space: normal; }
 .row.between { justify-content: space-between; align-items: center; }
 .chip.static { cursor: default; min-height: 30px; font-size: .85rem; display: inline-flex; align-items: center; }
-.note { white-space: pre-line; }
+.note { white-space: pre-line; overflow-wrap: anywhere; }
 .miss-text { color: var(--urgent); }
 .draft-note { border-color: var(--soon); background: color-mix(in srgb, var(--soon) 8%, var(--surface)); display: grid; gap: 10px; }
 .draft-note p { margin: 0; }
