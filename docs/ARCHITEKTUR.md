@@ -19,7 +19,7 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `js/search.js` | Unscharfe Suche (Umlaute, Tippfehler, Aliase) und Vorschlag für Kategorie/Tracking neuer Artikel. |
 | `js/dates.js` | Datumshelfer, Ampel (≤1 Tag rot, ≤3 bernstein). |
 | `js/basics.js` | Basics-Chips (da → fast alle → leer), Packungsanzeige (½) und Zählwort pro Artikel (Packung/Stück/Bund/Glas/Dose). |
-| `js/recipes.js` | Reine Gerichte-Logik: Verfügbarkeit (da/knapp/fehlt, Kategorie-Slots), „zuletzt gegessen“, Portionen skalieren, Zeiten im Text, Liste mit Filtern, Speichern als `ops`. |
+| `js/recipes.js` | Reine Gerichte-Logik: Verfügbarkeit (Ampel da / Ersatz / fast alle / fehlt, je Person und Variante, Unterrezepte mit hochgerechneten Mengen), „zuletzt gegessen“ je Gericht und Variante, Zeiten im Text, Liste mit Filtern, Speichern als `ops`. |
 | `js/itemsheet.js` | Artikel-Sheet: Chargen (½-Schritte, Datum, Einfrieren/Auftauen), Katalogfelder bearbeiten. |
 | `js/auth.js` | Login (Mail + Passwort), `claim_member`, letzter Mitglieds-Eintrag im Gerät (Offline-Start), Abmelden, Passwort ändern. |
 | `js/sb.js` | Supabase-Client, Tabellenliste, Verbindungsprüfung (Grants/RLS). |
@@ -28,9 +28,9 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `js/views/*.js` | Ein Modul pro Bereich mit `render(root, ctx)`; Rückgabe = Aufräumfunktion. |
 | `js/views/katalog.js` | Katalog unter Mehr: alle Artikel nach Kategorie, Filter, Tipp öffnet das Artikel-Sheet. |
 | `js/views/kochen.js` | Gerichteliste: Suche, Filter (jetzt kochbar, lange nicht gegessen, ungeprüft, Tags). |
-| `js/views/rezept.js` | Gericht im Detail (`#rezept/<id>`): Portionen, Zutaten mit Ampelpunkt, Schritte, „ungeprüft“ bestätigen. |
+| `js/views/rezept.js` | Gericht im Detail (`#rezept/<id>`): Variante und Personen bzw. Portionen wählen (Auswahl gilt auch im Kochmodus), Zutaten mit Ampel und Text, Unterrezepte, Schritte, „ungeprüft“ bestätigen. |
 | `js/views/rezepteditor.js` | Gericht anlegen/bearbeiten (`#bearbeiten/<id>`, `#bearbeiten/neu`), speichert alles in einem Schritt mit Rückgängig. |
-| `js/views/kochmodus.js` | Kochmodus im Vollbild (`#kochmodus/<id>`): ein Schritt pro Screen, Timer, Display bleibt an, „fast alle“-Chips. |
+| `js/views/kochmodus.js` | Kochmodus im Vollbild (`#kochmodus/<id>`): ein Schritt pro Screen, Unterrezepte zuerst, Schritt-Art und Tipp; Variante ohne eigene Schritte zeigt ihre Notiz als Anleitung; Timer, Display bleibt an, „fast alle“-Chips. |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS und Grants, mehrfach ausführbar. Mail-Platzhalter `__TOBI_EMAIL__`, `__SARAH_EMAIL__`. |
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
 | `supabase/update_zaehlwort.sql` | Nachtrag für bestehende Datenbanken: Spalte `item.count_unit` + Zählwörter für den Startkatalog. |

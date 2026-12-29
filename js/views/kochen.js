@@ -2,12 +2,12 @@
 // Tipp auf ein Gericht → Detail (#rezept/<id>); „+ Neues Gericht“ → Editor.
 import { el, load, save, searchField } from '../ui.js';
 import { state, onChange, loadAll } from '../store.js';
-import { recipeList, eatenLabel, LONG_AGO } from '../recipes.js';
+import { recipeList, eaten, eatenLabel, missingNames, LONG_AGO } from '../recipes.js';
 import { emptyState } from './empty.js';
 
 const UI_KEY = 'lembas.ui.kochen';
-const ui = { query: '', cookable: false, longAgo: false, unreviewed: false, tags: [], ...load(UI_KEY, {}) };
-const keep = () => save(UI_KEY, { cookable: ui.cookable, longAgo: ui.longAgo, unreviewed: ui.unreviewed, tags: ui.tags });
+const ui = { query: '', cookable: false, longAgo: false, unreviewed: false, subs: false, tags: [], ...load(UI_KEY, {}) };
+const keep = () => save(UI_KEY, { cookable: ui.cookable, longAgo: ui.longAgo, unreviewed: ui.unreviewed, subs: ui.subs, tags: ui.tags });
 
 export function render(root) {
   const list = el('div', { id: 'recipeList', class: 'stack' });
@@ -32,6 +32,7 @@ function drawFilters(root, draw) {
     chip('Jetzt kochbar', ui.cookable, () => { ui.cookable = !ui.cookable; }, 'fCookable'),
     chip('Lange nicht gegessen', ui.longAgo, () => { ui.longAgo = !ui.longAgo; }, 'fLongAgo'),
     chip('Ungeprüft', ui.unreviewed, () => { ui.unreviewed = !ui.unreviewed; }, 'fUnreviewed'),
+    ...(state.recipes.some(r => r.is_sub && !r.archived) || ui.subs ? [chip('Unterrezepte', ui.subs, () => { ui.subs = !ui.subs; }, 'fSubs')] : []),
     ...tags.map(t => chip(t, ui.tags.includes(t), () => { ui.tags = ui.tags.includes(t) ? ui.tags.filter(x => x !== t) : [...ui.tags, t]; })));
 }
 
@@ -52,17 +53,21 @@ function drawList(root) {
   const hint = ui.longAgo ? ` · seit mind. ${LONG_AGO / 7} Wochen nicht gegessen` : '';
   root.replaceChildren(
     el('p', { class: 'muted small' }, `${rows.length} Gerichte${hint}`),
-    rows.length ? el('ul', { class: 'card rows item-list' }, rows.map(row)) : el('p', { class: 'muted center' }, 'Nichts passt zu diesen Filtern.'));
+    rows.length ? el('ul', { class: 'card rows item-list' }, rows.map(x => row(x, ui.longAgo))) : el('p', { class: 'muted center' }, 'Nichts passt zu diesen Filtern.'));
 }
 
-function row({ r, e, a }) {
+const few = names => names.slice(0, 2).join(', ') + (names.length > 2 ? ' …' : '');
+function row({ r, e, last, long, a }, longAgo) {
+  const names = a.variants.map(v => v.name);
+  // Bei „Lange nicht gegessen“ zählt die Variante, die am längsten her ist
+  const label = longAgo && long.variant ? `${long.variant.name}: ${eatenLabel(eaten(r, state.plan, long.variant))}` : eatenLabel(e, last);
   const status = !a.list.length ? null
-    : a.cookable ? el('span', { class: 'badge ok' }, 'kochbar')
-    : el('span', { class: 'badge miss' }, 'fehlt: ' + a.missing.slice(0, 2).map(m => m.name).join(', ') + (a.missing.length > 2 ? ' …' : ''));
+    : a.cookable ? el('span', { class: 'badge ok' }, names.length ? `kochbar: ${few(names)}` : 'kochbar')
+    : el('span', { class: 'badge miss' }, (names.length ? names[0] + ' – ' : '') + 'fehlt: ' + few(missingNames(a)));
   return el('li', { class: 'item-row', 'data-recipe': r.id },
     el('a', { class: 'item-main', href: '#rezept/' + r.id },
       el('span', { class: 'item-text' },
         el('span', { class: 'item-name' }, r.name),
-        el('span', { class: 'item-sub' }, eatenLabel(e)),
+        el('span', { class: 'item-sub' }, label),
         status || !r.reviewed ? el('span', { class: 'badges' }, status, r.reviewed ? null : el('span', { class: 'badge draft' }, 'ungeprüft')) : null)));
 }

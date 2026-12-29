@@ -2,9 +2,9 @@
 // Wird nach dem Login geladen und per Supabase Realtime aktuell gehalten (Änderungen vom anderen Handy).
 import { sb } from './sb.js';
 
-export const state = { loaded: false, error: null, categories: [], items: [], stock: [], shopping: [], recipes: [], steps: [], ingredients: [], options: [], variants: [], members: [], plan: [] };
+export const state = { loaded: false, error: null, categories: [], items: [], stock: [], shopping: [], recipes: [], steps: [], ingredients: [], options: [], variants: [], choices: [], members: [], fixed: [], plan: [] };
 const KEYS = { category: 'categories', item: 'items', stock: 'stock', shopping_item: 'shopping',
-  recipe: 'recipes', recipe_step: 'steps', recipe_ingredient: 'ingredients', ingredient_option: 'options', recipe_variant: 'variants', plan_entry: 'plan' };
+  recipe: 'recipes', recipe_step: 'steps', recipe_ingredient: 'ingredients', ingredient_option: 'options', recipe_variant: 'variants', variant_choice: 'choices', fixed_slot: 'fixed', plan_entry: 'plan' };
 const SORT = {
   item: (a, b) => a.name.localeCompare(b.name, 'de'),
   recipe: (a, b) => a.name.localeCompare(b.name, 'de'),
@@ -40,12 +40,14 @@ export async function loadAll() {
     sb.from('recipe_ingredient').select('*').order('pos'),
     sb.from('ingredient_option').select('*').order('pos'),
     sb.from('recipe_variant').select('*').order('pos'),
+    sb.from('variant_choice').select('*'),
+    sb.from('fixed_slot').select('*'),
     sb.from('member').select('id, name, role').order('role'),
     sb.from('plan_entry').select('*').order('date')
   ]), timeout]);
   const err = res.find(r => r.error)?.error;
   if (err) fail(err);
-  [state.categories, state.items, state.stock, state.shopping, state.recipes, state.steps, state.ingredients, state.options, state.variants, state.members, state.plan] = res.map(r => r.data);
+  [state.categories, state.items, state.stock, state.shopping, state.recipes, state.steps, state.ingredients, state.options, state.variants, state.choices, state.fixed, state.members, state.plan] = res.map(r => r.data);
   state.loaded = true;
   state.error = null;
   emit();

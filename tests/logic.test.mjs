@@ -136,7 +136,7 @@ ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === nu
     { recipe_id: 'r1', status: 'gegessen', kind: 'reste', date: addDays(T, -2) },
     { recipe_id: 'r2', status: 'geplant', kind: 'kochen', date: addDays(T, 2) }
   ];
-  const data = { items: its, stock, categories: cats, ingredients, options, steps: [], recipes: [rec, rec2], plan };
+  const data = { items: its, stock, categories: cats, ingredients, options, variants: [], choices: [], fixed: [], steps: [], recipes: [rec, rec2], plan };
   const a = R.availability(rec, data);
   ok(a.list[0].status === 'da' && a.list[0].options[0].via.id === 'hack', 'Kategorie-Slot „Protein“ ist durch Hack erfüllt');
   ok(a.list[1].status === 'da' && a.list[2].status === 'knapp', 'Halbe Packung Reis = da; Basic „fast alle“ = knapp, aber kochbar');
@@ -147,7 +147,7 @@ ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === nu
   ok(e.times === 2 && e.daysAgo === 3, 'Gegessen: 2× (Reste zählen nicht), zuletzt vor 3 Tagen');
   ok(R.eaten(rec2, plan).last === null && R.eatenLabel(R.eaten(rec2, plan)) === 'noch nie gegessen', 'Nur geplant zählt nicht als gegessen');
   ok(R.eatenLabel({ times: 5, daysAgo: 21 }) === '5× · zuletzt vor 3 Wochen', 'Label „vor 3 Wochen“');
-  ok(R.fmtAmount(R.scale(150, 3, 2)) === '225' && R.fmtAmount(R.scale(1, 3, 2)) === '1½' && R.fmtAmount(0.25) === '¼' && R.fmtAmount(R.scale(0.5, 1, 2)) === '¼', 'Mengen skalieren (225 g, 1½, ¼)');
+  ok(R.fmtAmount(225) === '225' && R.fmtAmount(1.5) === '1½' && R.fmtAmount(0.25) === '¼', 'Mengen anzeigen (225, 1½, ¼)');
   ok(R.fmtAmount(0.1) === '0,1' && R.fmtAmount(null) === '', 'Kleine Mengen und ohne Menge');
   const tp = R.timeParts('Ofen vorheizen und ca. 12 Min backen, dann 20–25 Minuten ruhen, 1 Std ziehen.');
   ok(tp.filter(p => p.minutes).map(p => p.minutes).join() === '12,25,60', 'Zeiten erkennen: 12 Min, 20–25 Minuten (→25), 1 Std (→60)');
@@ -175,16 +175,46 @@ ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === nu
     'Nichts geändert → keine Buchung');
 
   // Slots: Pflicht, Rollen, Personen, Unterrezept
-  const slot = (list, have, required = true) => R.availability({ id: 'p' }, { items: its, categories: cats, recipes: [{ id: 'teig', name: 'Teig' }], plan: [],
-    stock: have.map((h, i) => ({ id: 'x' + i, item_id: h, packs: 1 })), ingredients: [{ id: 'k', recipe_id: 'p', name: 'Käse', required, pos: 0 }, { id: 'v', recipe_id: 'p', variant_id: 'v1', required: true, pos: 1 }, { id: 't', recipe_id: 'teig', required: true, pos: 0 }],
+  const slot = (list, have, required = true) => R.availability({ id: 'p' }, { items: its, categories: cats, recipes: [{ id: 'teig', name: 'Teig' }], plan: [], variants: [], choices: [],
+    stock: have.map((h, i) => ({ id: 'x' + i, item_id: h, packs: 1 })), ingredients: [{ id: 'k', recipe_id: 'p', name: 'Käse', required, per_person: list.some(o => o.member_id), pos: 0 }, { id: 'v', recipe_id: 'p', variant_id: 'v1', required: true, pos: 1 }, { id: 't', recipe_id: 'teig', required: true, pos: 0 }],
     options: [...list.map((o, i) => ({ id: 'k' + i, ingredient_id: 'k', role: 'bevorzugt', pos: i, ...o })), { id: 'ot', ingredient_id: 't', item_id: 'reis', role: 'bevorzugt', pos: 0 }] });
   const ab = [{ item_id: 'tofu' }, { item_id: 'hack', role: 'geht_auch' }, { item_id: 'reis', role: 'extra' }];
-  ok(slot(ab, ['hack']).cookable && !slot(ab, ['reis']).cookable && slot(ab, ['reis']).missing[0].name === 'Käse', 'Slot: Ersatz reicht, „nur Extra“ erfüllt ihn nie');
+  ok(slot(ab, ['hack']).cookable && !slot(ab, ['reis']).cookable && slot(ab, ['reis']).missing[0].name === 'Käse' && R.missingNames(slot(ab, ['reis'])).join() === 'Tofu', 'Slot: Ersatz reicht, „nur Extra“ erfüllt ihn nie');
   ok(slot(ab, [], false).cookable, 'Nicht-Pflicht-Slot macht ein Gericht nie unkochbar; Zutaten von Varianten zählen nicht mit');
   const pp = [{ item_id: 'tofu', member_id: 'a' }, { item_id: 'hack', member_id: 'b' }];
   ok(!slot(pp, ['tofu']).cookable && slot(pp, ['tofu', 'hack']).cookable, 'Pro-Person-Slot muss für beide passen');
   ok(slot([{ recipe_id: 'teig' }], ['reis']).cookable && !slot([{ recipe_id: 'teig' }], []).cookable, 'Unterrezept zählt als da, wenn seine Zutaten da sind');
   ok(!slot([{ recipe_id: 'p' }], []).cookable, 'Unterrezept, das auf sich selbst zeigt, führt nicht in eine Endlosschleife');
+
+  // Ampel: bevorzugt da / nur Ersatz / fast alle / fehlt
+  const st = (list, have) => slot(list, have).list[0];
+  ok(st(ab, ['tofu', 'hack']).status === 'da' && st(ab, ['hack']).status === 'ersatz' && st(ab, ['hack']).used.name === 'Hack' && st(ab, ['hack']).want.name === 'Tofu' && st(ab, ['reis']).status === 'fehlt', 'Ampel: da, Ersatz (Hack statt Tofu), „nur Extra“ = fehlt');
+  ok(st([{ item_id: 'salz' }, { item_id: 'hack', role: 'geht_auch' }], ['hack']).status === 'knapp', 'Ampel: Bevorzugtes fast alle geht vor Ersatz');
+
+  // Personen, Teigmenge, Varianten
+  const pizza = { id: 'pz', name: 'Pizza', servings: 2 }, teig = { id: 'tg', name: 'Pizzateig', servings: 2, is_sub: true, base_amount: 480, base_unit: 'g' };
+  const fam = { id: 'wb', name: 'Wrap & Bowl', servings: 2 };
+  const pd = { items: its, stock, categories: cats, steps: [], recipes: [pizza, teig, fam, rec2],
+    variants: [{ id: 'vg', recipe_id: 'wb', name: 'Greek', pos: 0 }, { id: 'vh', recipe_id: 'wb', name: 'Halloumi', pos: 1 }],
+    choices: [{ id: 'c1', variant_id: 'vg', option_id: 'w2' }], fixed: [{ id: 'f', recipe_id: 'pz', active: true }],
+    ingredients: [{ id: 'z1', recipe_id: 'pz', name: 'Teigling', per_person: true, required: true, pos: 0 }, { id: 'z2', recipe_id: 'tg', required: true, pos: 0 },
+      { id: 'z3', recipe_id: 'wb', variant_id: 'vg', required: true, pos: 0 }, { id: 'z4', recipe_id: 'wb', variant_id: 'vh', required: true, pos: 0 }, { id: 'z5', recipe_id: 'r2', required: true, pos: 0 }],
+    options: [{ id: 'd1', ingredient_id: 'z1', recipe_id: 'tg', amount: 300, unit: 'g', member_id: 'a', role: 'bevorzugt', pos: 0 }, { id: 'd2', ingredient_id: 'z1', recipe_id: 'tg', amount: 180, unit: 'g', member_id: 'b', role: 'bevorzugt', pos: 1 },
+      { id: 'd3', ingredient_id: 'z2', item_id: 'reis', amount: 300, unit: 'g', role: 'bevorzugt', pos: 0 }, { id: 'd4', ingredient_id: 'z3', item_id: 'reis', role: 'bevorzugt', pos: 0 },
+      { id: 'd5', ingredient_id: 'z4', item_id: 'tofu', role: 'bevorzugt', pos: 0 }, { id: 'd6', ingredient_id: 'z5', item_id: 'reis', role: 'bevorzugt', pos: 0 }],
+    plan: [['pz', 7, null], ['pz', 14, null], ['pz', 90, null], ['wb', 3, 'vg'], ['wb', 60, 'vh'], ['r2', 5, null]].map(([id, d, v]) => ({ recipe_id: id, variant_id: v, status: 'gegessen', kind: 'kochen', date: addDays(T, -d) })) };
+  const sub = people => R.subRecipes(R.availability(pizza, pd, { people }).list, pd)[0];
+  ok(sub(null).amount === 480 && sub(null).factor === 1 && sub(['a']).amount === 300 && sub(['a']).factor === 0.625, 'Pizzateig: beide 480 g, nur eine Person 300 g');
+  const fa = R.familyAvailability(fam, pd);
+  ok(fa.cookable && fa.variants.map(v => v.name).join() === 'Greek', 'Familie ohne Basiszutaten ist kochbar, wenn eine Variante kochbar ist');
+  ok(R.eaten(fam, pd.plan).times === 2 && R.eatenLabel(R.eaten(fam, pd.plan), R.lastVariant(fam, pd)) === '2× · zuletzt: Greek (vor 3 Tagen)', 'Zählung der Familie mit letzter Variante');
+  const la = R.recipeList(pd, { longAgo: true });
+  ok(la.map(x => x.r.id).join() === 'wb' && la[0].long.variant.name === 'Halloumi', '„Lange nicht gegessen“ schaut auf Varianten, Fixtermin-Pizza und Unterrezept fehlen');
+  ok(R.recipeList(pd).map(x => x.r.id).join() === 'wb,r2,pz', 'Fixtermin-Pizza steht trotz 3× nicht oben, Pizzateig nicht in der Liste');
+  ok(R.recipeList(pd, { subs: true }).map(x => x.r.id).join() === 'tg' && R.recipeList(pd, { query: 'halloumi' })[0].r.id === 'wb', 'Filter „Unterrezepte“; Suche findet Variantennamen');
+  // Vorauswahl der Variante macht „geht auch“ zum Bevorzugten
+  const pick = { ...pd, ingredients: [{ id: 'w', recipe_id: 'wb', name: 'Serviert als', required: true, pos: 0 }], options: [{ id: 'w1', ingredient_id: 'w', item_id: 'tofu', role: 'bevorzugt', pos: 0 }, { id: 'w2', ingredient_id: 'w', item_id: 'hack', role: 'geht_auch', pos: 1 }] };
+  ok(R.availability(fam, pick).list[0].status === 'ersatz' && R.availability(fam, pick, { variant: pd.variants[0] }).list[0].status === 'da', 'Variante wählt eine Option vor');
 }
 
 if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }

@@ -1,15 +1,16 @@
 // Kochmodus (#kochmodus/<id>): Vollbild, ein Schritt pro Screen, darunter nur die Zutaten dieses Schritts.
 // Zeiten im Text sind antippbar → Timer. In jedem Schritt: Basics/Vorrat als „fast alle“ markieren.
-// Screen 0 = alle Zutaten („Alles bereit?“), danach die Schritte, am Ende „Guten Appetit“.
+// Screen 0 = alle Zutaten („Alles bereit?“), dann Schritte der Unterrezepte, eigene Schritte, am Ende „Guten Appetit“.
+// Zeigt die im Detail gewählte Variante und Personen.
 import { el, toast } from '../ui.js';
 import { state, onChange, recipeById, itemById } from '../store.js';
 import { act } from '../ledger.js';
-import { availability, stepsOf } from '../recipes.js';
+import { missingNames, stepsOf } from '../recipes.js';
 import { planShopping } from '../stock.js';
 import { BASIC_LABEL, tapBasic } from '../basics.js';
-import { portionsOf, ingredientLine, stepText } from './rezept.js';
+import { selection, ingredientLists, stepText, STEP_KIND } from './rezept.js';
 
-const position = new Map();   // Gericht → aktueller Screen (bleibt beim Hin- und Herwechseln erhalten)
+const position = new Map();   // Gericht + Auswahl → aktueller Screen (bleibt beim Hin- und Herwechseln erhalten)
 
 /* ---------- Timer (laufen weiter, auch wenn man den Schritt wechselt) ---------- */
 const timers = [];
@@ -90,45 +91,66 @@ export function render(root, { params }) {
 }
 
 const closeBtn = id => el('a', { class: 'btn', href: '#rezept/' + id, id: 'closeCooking' }, '× Schließen');
-const screens = r => stepsOf(r, state.steps).length + 2;   // Übersicht + Schritte + Ende
+// Was man in der Zeit tun kann bzw. worauf man achten muss
+const KIND_HINT = { dranbleiben: 'Nicht weggehen, hier kommt es auf den Moment an.', nebenbei: 'Zeit für Beilagen, Aufräumen oder eine Pause. Ab und zu nachsehen.' };
+
+// Alle Schritt-Screens: erst Unterrezepte (wer damit fertig ist, wischt weiter), dann das Gericht.
+// Varianten haben keine eigenen Schritte: Fehlen sie auch am Gericht, wird die Notiz der Variante zum Screen.
+function stepScreens(r, sel) {
+  const of = (recipe, list, factor, title) => {
+    const steps = stepsOf(recipe, state.steps);
+    return steps.map((step, i) => ({ title: `${title}Schritt ${i + 1} von ${steps.length}`, step, factor, list: list.filter(s => s.ing.step_id === step.id) }));
+  };
+  const own = of(r, sel.a.list, sel.factor, '');
+  if (!own.length && sel.variant?.note) own.push({ title: `Anleitung ${sel.variant.name}`, step: { text: sel.variant.note, long: true }, factor: sel.factor, list: sel.a.list });
+  return [...sel.subs.flatMap(s => of(s.recipe, s.list, s.factor, s.recipe.name + ' · ')), ...own];
+}
+const placeOf = (r, sel) => [r.id, sel.variant?.id, sel.people].join();
 function go(id, dir, draw) {
   const r = recipeById(id);
   if (!r) return;
-  const n = Math.min(Math.max(0, (position.get(id) || 0) + dir), screens(r) - 1);
-  if (n === (position.get(id) || 0)) return;
-  position.set(id, n);
+  const sel = selection(r), key = placeOf(r, sel), cur = position.get(key) || 0;
+  const n = Math.min(Math.max(0, cur + dir), stepScreens(r, sel).length + 1);
+  if (n === cur) return;
+  position.set(key, n);
   draw();
   window.scrollTo(0, 0);
 }
 
+// Zubereitungshinweise der Optionen, die da sind („Brokkoli: 4 Min dämpfen“)
+const hints = list => [...new Map(list.flatMap(s => s.options).filter(o => o.opt.hint && o.status !== 'fehlt').map(o => [o.name, o.opt.hint]))];
+
 function drawScreen(r, screen, nav, draw) {
-  const steps = stepsOf(r, state.steps);
-  const a = availability(r, state);
-  const servings = portionsOf(r);
-  const pos = Math.min(position.get(r.id) || 0, steps.length + 1);
+  const sel = selection(r), { a } = sel;
+  const steps = stepScreens(r, sel);
   const last = steps.length + 1;
+  const pos = Math.min(position.get(placeOf(r, sel)) || 0, last);
+  const all = [...a.list, ...sel.subs.flatMap(s => s.list)];
   let body;
   if (pos === 0) {
     body = [
-      el('p', { class: 'muted small' }, `${r.name} · ${servings} Portionen`),
+      el('p', { class: 'muted small' }, [r.name, sel.variant?.name, sel.label].filter(Boolean).join(' · ')),
       el('h2', { class: 'cook-title' }, 'Alles bereit?'),
-      a.list.length ? el('ul', { class: 'card rows ings big' }, a.list.map(s => ingredientLine(s, servings, r.servings))) : el('p', { class: 'muted' }, 'Keine Zutaten hinterlegt.'),
-      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${a.missing.map(m => m.name).join(', ')}`) : null
+      ...(a.list.length ? ingredientLists(a.list, sel.factor, true) : [el('p', { class: 'muted' }, 'Keine Zutaten hinterlegt.')]),
+      ...sel.subs.flatMap(s => [el('h3', { class: 'person-title' }, `Für ${s.recipe.name}`), ...ingredientLists(s.list, s.factor, true, 'sub-' + s.recipe.id)]),
+      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${missingNames(a).join(', ')}`) : null
     ];
   } else if (pos < last) {
-    const step = steps[pos - 1];
-    const mine = a.list.filter(s => s.ing.step_id === step.id);
+    const { title, step, list, factor } = steps[pos - 1];
     body = [
-      el('p', { class: 'muted small' }, `Schritt ${pos} von ${steps.length}`),
-      el('p', { class: 'cook-step', id: 'stepText' }, ...stepText(step.text, startTimer)),
-      mine.length ? el('ul', { class: 'card rows ings big', id: 'stepIngredients' }, mine.map(s => ingredientLine(s, servings, r.servings))) : null,
-      lowChips(mine)
+      el('p', { class: 'muted small' }, title),
+      KIND_HINT[step.kind] ? el('p', { class: 'kind-note ' + step.kind, id: 'stepKind' }, el('strong', {}, STEP_KIND[step.kind] + '. '), KIND_HINT[step.kind]) : null,
+      el('p', { class: 'cook-step' + (step.long ? ' long' : ''), id: 'stepText' }, ...stepText(step.text, startTimer)),
+      step.tip ? el('p', { class: 'step-tip', id: 'stepTip' }, 'Tipp: ' + step.tip) : null,
+      ...hints(list).map(([name, hint]) => el('p', { class: 'cook-hint' }, el('strong', {}, name + ': '), ...stepText(hint, startTimer))),
+      list.length ? el('div', { class: 'stack', id: 'stepIngredients' }, ...ingredientLists(list, factor, true, 'stepList')) : null,
+      lowChips(list)
     ];
   } else {
     body = [
       el('h2', { class: 'cook-title' }, 'Guten Appetit! 🍽️'),
       el('p', { class: 'muted' }, 'Ist etwas knapp geworden? 1× tippen = fast alle, 2× = leer. Kein Tipp = alles gut.'),
-      lowChips(a.list)
+      lowChips(all)
     ];
   }
   screen.replaceChildren(...body.filter(Boolean));
