@@ -2,15 +2,17 @@
 // Wird nach dem Login geladen und per Supabase Realtime aktuell gehalten (Änderungen vom anderen Handy).
 import { sb } from './sb.js';
 
-export const state = { loaded: false, error: null, categories: [], items: [], stock: [], shopping: [], recipes: [], steps: [], ingredients: [], plan: [] };
+export const state = { loaded: false, error: null, categories: [], items: [], stock: [], shopping: [], recipes: [], steps: [], ingredients: [], options: [], variants: [], members: [], plan: [] };
 const KEYS = { category: 'categories', item: 'items', stock: 'stock', shopping_item: 'shopping',
-  recipe: 'recipes', recipe_step: 'steps', recipe_ingredient: 'ingredients', plan_entry: 'plan' };
+  recipe: 'recipes', recipe_step: 'steps', recipe_ingredient: 'ingredients', ingredient_option: 'options', recipe_variant: 'variants', plan_entry: 'plan' };
 const SORT = {
   item: (a, b) => a.name.localeCompare(b.name, 'de'),
   recipe: (a, b) => a.name.localeCompare(b.name, 'de'),
   category: (a, b) => a.sort - b.sort,
   recipe_step: (a, b) => a.pos - b.pos,
-  recipe_ingredient: (a, b) => a.pos - b.pos
+  recipe_ingredient: (a, b) => a.pos - b.pos,
+  ingredient_option: (a, b) => a.pos - b.pos,
+  recipe_variant: (a, b) => a.pos - b.pos
 };
 
 const listeners = new Set();
@@ -36,11 +38,14 @@ export async function loadAll() {
     sb.from('recipe').select('*').order('name'),
     sb.from('recipe_step').select('*').order('pos'),
     sb.from('recipe_ingredient').select('*').order('pos'),
+    sb.from('ingredient_option').select('*').order('pos'),
+    sb.from('recipe_variant').select('*').order('pos'),
+    sb.from('member').select('id, name, role').order('role'),
     sb.from('plan_entry').select('*').order('date')
   ]), timeout]);
   const err = res.find(r => r.error)?.error;
   if (err) fail(err);
-  [state.categories, state.items, state.stock, state.shopping, state.recipes, state.steps, state.ingredients, state.plan] = res.map(r => r.data);
+  [state.categories, state.items, state.stock, state.shopping, state.recipes, state.steps, state.ingredients, state.options, state.variants, state.members, state.plan] = res.map(r => r.data);
   state.loaded = true;
   state.error = null;
   emit();

@@ -35,16 +35,18 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
 | `supabase/update_zaehlwort.sql` | Nachtrag für bestehende Datenbanken: Spalte `item.count_unit` + Zählwörter für den Startkatalog. |
 | `supabase/update_gewuerze.sql` | Nachtrag für bestehende Datenbanken: Nelken und Kurkuma auf Gewürze & Basics / Basic. |
-| `scripts/seed/` | Import der Essens-Historie: `import.mjs <iCloud-Ordner>` schreibt `seed/seed_import.sql` (bleibt dort, nie ins Repo). `build.mjs` = Logik, `entwuerfe.mjs` = Rezept-Entwürfe. |
+| `supabase/umbau_familien.sql`, `scripts/umbau.mjs` | Einmaliger Umbau M3.5 für die bestehende Datenbank: `node scripts/umbau.mjs <Ziel>` baut daraus und aus dem M3.5-Block in `schema.sql` ein Skript für den SQL Editor. Es sichert die alten Tabellen vorher im Schema `sicherung_m35`. |
 | `supabase/check.sql` | Prüfabfrage nach dem Setup (RLS an, Grants da, anonym gesperrt, Mitglieder, Realtime). |
-| `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `seed.test.mjs` (Import mit erfundenen Daten), `pg.mjs` (PGlite-Helfer). |
+| `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `umbau.test.mjs` (Rezepte-Umbau an erfundenen Altdaten), `pg.mjs` (PGlite-Helfer). |
 
 ## Datenmodell (Kurzfassung)
 Alle Tabellen hängen an `household_id` (Standardwert `my_household()`), RLS: nur der eigene Haushalt.
 - `household`, `member` (Gästeliste; `claim_member()` verknüpft per Mail-Adresse beim Login)
 - `category` (sort = Laufweg im Laden), `item` (Katalog: Aliase, Lagerort, Tracking-Klasse frisch/vorrat/basic/nicht_tracken, Haltbarkeit, Packungsgröße, Basic-Status, Zählwort `count_unit` – nur Anzeige, gerechnet wird in ganzen/halben Einheiten)
 - `stock` (Chargen: Packungen in 0,5er-Schritten, Ablaufdatum, TK pausiert über `days_left_at_freeze`)
-- `recipe`, `recipe_step`, `recipe_ingredient` (Artikel ODER Kategorie-Slot; `reviewed=false` = ungeprüft)
+- `recipe` (`reviewed=false` = ungeprüft; `is_sub` = Unterrezept, ggf. mit Basismenge wie 480 g Teig), `recipe_step` (`kind` aktiv/dranbleiben/nebenbei, `tip`)
+- `recipe_ingredient` = Zeile/Slot (Name, Pflicht, pro Person, Schritt; `variant_id` = nur in dieser Variante) → `ingredient_option` (Artikel ODER Kategorie ODER Unterrezept, Menge, Rolle bevorzugt/geht_auch/extra, `member_id` = für wen). Einfache Zutat = Zeile ohne Namen mit genau einer Option.
+- `recipe_variant` (benannte Vorauswahl, keine eigenen Schritte), `variant_choice` (gewählte Optionen); `plan_entry.variant_id`
 - `fixed_slot` (Wochentag ISO 1–7, alle n Wochen ab `anchor_date`), `plan_entry` (kochen/reste/fertig/nicht_kochen, Status, Abweichungen pro Person)
 - `shopping_item` (Artikel ODER Freitext; berechnet, aber gespeichert → offline + Realtime)
 - `external_mapping` (ab Etappe 2), `event_log` (Rückgängig über `batch_id`)

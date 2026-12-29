@@ -16,7 +16,7 @@ export const SB_VERSION = readFileSync(join(APP, 'index.html'), 'utf8').match(/s
 const SBJS = readFileSync(join(APP, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
 
 export const TABLES = ['household', 'member', 'category', 'item', 'stock', 'recipe', 'recipe_step', 'recipe_ingredient',
-  'fixed_slot', 'plan_entry', 'shopping_item', 'external_mapping', 'event_log'];
+  'recipe_variant', 'ingredient_option', 'variant_choice', 'fixed_slot', 'plan_entry', 'shopping_item', 'external_mapping', 'event_log'];
 export const USERS = {
   'tobi@example.com': { id: '11111111-1111-1111-1111-111111111111', pw: 'geheim123', member: { name: 'Tobi', role: 'owner' } },
   'fremd@example.com': { id: '33333333-3333-3333-3333-333333333333', pw: 'geheim123', member: null }
@@ -62,7 +62,7 @@ function filtersOf(url) {
 export async function start({ fixtures = {} } = {}) {
   const db = Object.fromEntries(TABLES.map(t => [t, []]));
   db.household = [{ id: H1, name: 'Unser Haushalt', settings: {} }];
-  db.member = [{ email: 'tobi@example.com', household_id: H1, name: 'Tobi', role: 'owner' }, { email: 'sarah@example.com', household_id: H1, name: 'Sarah', role: 'partner' }];
+  db.member = [{ id: 'm-tobi', email: 'tobi@example.com', household_id: H1, name: 'Tobi', role: 'owner' }, { id: 'm-sarah', email: 'sarah@example.com', household_id: H1, name: 'Sarah', role: 'partner' }];
   for (const [t, rows] of Object.entries(fixtures)) db[t] = rows.map(r => ({ household_id: H1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', ...r }));
   const calls = [], errors = [], sockets = [];
   const flags = { down: false, deny: null };

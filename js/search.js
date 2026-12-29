@@ -76,7 +76,7 @@ const RULES = [
 ];
 const DEFAULT = { category: 'Konserven & Vorrat', tracking: 'vorrat', location: 'vorrat' };
 
-// Regel nach Stichwort: { category (Name), tracking, location, days } – auch für den Seed-Import
+// Regel nach Stichwort: { category (Name), tracking, location, days }
 export const ruleFor = name => (RULES.find(([re]) => re.test(norm(name))) || [null, DEFAULT])[1];
 
 // Liefert { category_id, tracking, location, shelf_life_days, emoji } für einen neuen Namen.

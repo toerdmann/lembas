@@ -22,7 +22,7 @@ ok(true, 'Schema läuft (auch zweimal)');
 const rows = (await db.query(check)).rows;
 for (const r of rows) ok(r.ok === true, `check.sql: ${r.tabelle}`);
 const tables = rows.filter(r => r.rls_an !== null).map(r => r.tabelle);
-ok(tables.length === 13, `13 Tabellen in public (gefunden: ${tables.length})`);
+ok(tables.length === 16, `16 Tabellen in public (gefunden: ${tables.length})`);
 
 // Zweiter Haushalt nur für den Test: darf für Tobi und Sarah unsichtbar sein
 await db.exec(`
@@ -67,7 +67,8 @@ ok(true, 'Tobi legt Kategorie, Artikel, Charge, Einkauf, Rezept, Fixtermin, Plan
 await rejects(() => as(TOBI, x => x.q(`insert into stock (item_id, packs) select id, 0.3 from item limit 1`)), 'Charge mit 0,3 Packungen');
 await rejects(() => as(TOBI, x => x.q(`insert into item (name, tracking, basic_status) values ('Salz', 'vorrat', 'leer')`)), 'basic_status bei Nicht-Basic');
 await rejects(() => as(TOBI, x => x.q(`insert into shopping_item (source) values ('manuell')`)), 'Einkaufszeile ohne Artikel und ohne Text');
-await rejects(() => as(TOBI, x => x.q(`insert into recipe_ingredient (recipe_id) select id from recipe limit 1`)), 'Zutat ohne Artikel und ohne Kategorie');
+await rejects(() => as(TOBI, x => x.q(`with z as (insert into recipe_ingredient (recipe_id) select id from recipe limit 1 returning id) insert into ingredient_option (ingredient_id) select id from z`)), 'Option ohne Artikel, Kategorie und Unterrezept');
+await rejects(() => as(TOBI, x => x.q(`update recipe_step set kind = 'egal'; insert into recipe_step (recipe_id, pos, text, kind) select id, 1, 'x', 'egal' from recipe limit 1`)), 'unbekannte Schritt-Art');
 await rejects(() => as(TOBI, x => x.q(`insert into plan_entry (date, kind) values (current_date, 'quatsch')`)), 'unbekannter Planeintrag-Typ');
 await rejects(() => as(TOBI, x => x.q(`insert into category (household_id, name) values ('00000000-0000-0000-0000-000000000002', 'Fremd')`)), 'Daten in fremden Haushalt schreiben');
 await rejects(() => as(TOBI, x => x.q(`update member set role = 'owner' where name = 'Sarah'`)), 'Mitglieder ändern');

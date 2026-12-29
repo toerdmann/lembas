@@ -113,7 +113,7 @@ function drawScreen(r, screen, nav, draw) {
       el('p', { class: 'muted small' }, `${r.name} · ${servings} Portionen`),
       el('h2', { class: 'cook-title' }, 'Alles bereit?'),
       a.list.length ? el('ul', { class: 'card rows ings big' }, a.list.map(s => ingredientLine(s, servings, r.servings))) : el('p', { class: 'muted' }, 'Keine Zutaten hinterlegt.'),
-      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${a.missing.map(m => m.item?.name || 'ein ' + m.category?.name).join(', ')}`) : null
+      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${a.missing.map(m => m.name).join(', ')}`) : null
     ];
   } else if (pos < last) {
     const step = steps[pos - 1];
@@ -142,7 +142,7 @@ function drawScreen(r, screen, nav, draw) {
 // Chips: Basics wie im Vorrat (fast alle / leer), Vorrat & Frisches → „fast alle“ auf die Einkaufsliste
 function lowChips(list) {
   const seen = new Set();
-  const items = list.map(s => s.item || s.via).filter(i => i && !seen.has(i.id) && seen.add(i.id) && i.tracking !== 'nicht_tracken');
+  const items = list.flatMap(s => s.items).filter(i => !seen.has(i.id) && seen.add(i.id) && i.tracking !== 'nicht_tracken');
   if (!items.length) return null;
   return el('div', { class: 'basics low-chips', id: 'lowChips' }, items.map(i => {
     const cur = itemById(i.id);

@@ -333,3 +333,102 @@ begin
   end loop;
 end
 $$;
+
+-- ===========================================================================
+-- M3.5 Rezepte-Umbau: Slots, Optionen, Varianten, Unterrezepte, Personen
+-- In sich geschlossen und mehrfach ausführbar. scripts/umbau.mjs schneidet den Block ab hier für bestehende Datenbanken aus.
+-- ===========================================================================
+-- Personen = Mitglieder. Eigene ID, damit die Mail-Adresse nicht als Schlüssel in anderen Tabellen steht.
+alter table public.member add column if not exists id uuid not null default gen_random_uuid();
+create unique index if not exists member_id_key on public.member (id);
+
+-- Unterrezept (z. B. Pizzateig). Basismenge nur, wenn nicht in Portionen gerechnet wird (480 g Teig); sonst gilt servings.
+alter table public.recipe add column if not exists is_sub boolean not null default false;
+alter table public.recipe add column if not exists base_amount numeric check (base_amount > 0);
+alter table public.recipe add column if not exists base_unit text;
+
+-- Schritt: wie viel Aufmerksamkeit er braucht, dazu ein optionaler Tipp
+alter table public.recipe_step add column if not exists kind text not null default 'aktiv' check (kind in ('aktiv', 'dranbleiben', 'nebenbei'));
+alter table public.recipe_step add column if not exists tip text;
+
+-- Variante = benannte Vorauswahl unter einem Basisgericht. Keine eigenen Schritte.
+create table if not exists public.recipe_variant (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.household (id) on delete cascade,
+  recipe_id    uuid not null references public.recipe (id) on delete cascade,
+  name         text not null,
+  note         text,
+  reviewed     boolean not null default false,
+  pos          integer not null default 0,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (recipe_id, name)
+);
+
+-- Zutatenzeile = Slot. Einfache Zutat: ohne Namen, genau eine Option. variant_id gesetzt = nur in dieser Variante.
+alter table public.recipe_ingredient add column if not exists name text;
+alter table public.recipe_ingredient add column if not exists required boolean not null default true;
+alter table public.recipe_ingredient add column if not exists per_person boolean not null default false;
+alter table public.recipe_ingredient add column if not exists variant_id uuid references public.recipe_variant (id) on delete cascade;
+
+-- Option = Artikel ODER Kategorie ODER Unterrezept. member_id: für wen (nur bei pro-Person-Zeilen).
+create table if not exists public.ingredient_option (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null default public.my_household() references public.household (id) on delete cascade,
+  ingredient_id uuid not null references public.recipe_ingredient (id) on delete cascade,
+  item_id       uuid references public.item (id) on delete restrict,
+  category_id   uuid references public.category (id) on delete restrict,
+  recipe_id     uuid references public.recipe (id) on delete restrict,
+  amount        numeric check (amount > 0),
+  unit          text,
+  role          text not null default 'bevorzugt' check (role in ('bevorzugt', 'geht_auch', 'extra')),
+  member_id     uuid references public.member (id) on delete cascade,
+  hint          text,
+  pos           integer not null default 0,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  check (num_nonnulls(item_id, category_id, recipe_id) = 1)
+);
+create index if not exists ingredient_option_row on public.ingredient_option (ingredient_id);
+
+-- Welche Optionen eine Variante vorauswählt (die Zeile ergibt sich aus der Option)
+create table if not exists public.variant_choice (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.household (id) on delete cascade,
+  variant_id   uuid not null references public.recipe_variant (id) on delete cascade,
+  option_id    uuid not null references public.ingredient_option (id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (variant_id, option_id)
+);
+
+alter table public.plan_entry add column if not exists variant_id uuid references public.recipe_variant (id) on delete set null;
+
+-- Bisherige Zutaten umziehen: Artikel/Kategorie, Menge und Einheit in eine Option, „optional“ wird „nicht Pflicht“
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'recipe_ingredient' and column_name = 'item_id') then
+    insert into public.ingredient_option (household_id, ingredient_id, item_id, category_id, amount, unit)
+      select household_id, id, item_id, category_id, amount, unit from public.recipe_ingredient;
+    update public.recipe_ingredient set required = not optional;
+    alter table public.recipe_ingredient drop column item_id, drop column category_id, drop column amount, drop column unit, drop column optional;
+  end if;
+end
+$$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['recipe_variant', 'ingredient_option', 'variant_choice'] loop
+    execute format('drop trigger if exists %1$s_touch on public.%1$I', t);
+    execute format('create trigger %1$s_touch before update on public.%1$I for each row execute function public.touch_updated()', t);
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists %1$s_household on public.%1$I', t);
+    execute format('create policy %1$s_household on public.%1$I for all to authenticated
+                      using (household_id = public.my_household())
+                      with check (household_id = public.my_household())', t);
+    execute format('revoke all on public.%I from anon', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end
+$$;

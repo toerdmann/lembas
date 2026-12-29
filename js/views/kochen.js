@@ -58,7 +58,7 @@ function drawList(root) {
 function row({ r, e, a }) {
   const status = !a.list.length ? null
     : a.cookable ? el('span', { class: 'badge ok' }, 'kochbar')
-    : el('span', { class: 'badge miss' }, 'fehlt: ' + a.missing.slice(0, 2).map(m => m.item?.name || m.category?.name).join(', ') + (a.missing.length > 2 ? ' …' : ''));
+    : el('span', { class: 'badge miss' }, 'fehlt: ' + a.missing.slice(0, 2).map(m => m.name).join(', ') + (a.missing.length > 2 ? ' …' : ''));
   return el('li', { class: 'item-row', 'data-recipe': r.id },
     el('a', { class: 'item-main', href: '#rezept/' + r.id },
       el('span', { class: 'item-text' },

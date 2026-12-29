@@ -2,7 +2,7 @@
 # Startet alle Tests. Aufruf im Repo-Ordner:  bash tests/run.sh   (einmalig vorher: npm install && npx playwright install chromium)
 #   Syntax  – node --check für alle Skripte
 #   Logik   – Suche, Vorschläge, Datumslogik, Buchungsplanung (reines Node)
-#   Seed    – Import der Historie mit erfundenen Daten (Zuordnung, Reste, Datenschutz, wiederholbar)
+#   Umbau   – altes Rezept-Schema mit erfundenen Daten → Familien, Varianten, Slots (Abbruch ohne Änderung, wiederholbar)
 #   Schema  – supabase/schema.sql in echtem Postgres (PGlite): RLS, Grants, Trennung nach Haushalt
 #   Browser – App im iPhone-Format mit nachgebautem Supabase: Login, Tabs, Prüfung, Offline-Start, Vorrat inkl. Realtime, Gerichte + Kochmodus
 set -euo pipefail
@@ -20,8 +20,8 @@ echo "### Logik"
 node tests/logic.test.mjs | grep -v '^OK'
 echo "### Schema"
 node tests/schema.test.mjs | grep -v '^OK'
-echo "### Seed"
-node tests/seed.test.mjs | grep -v '^OK'
+echo "### Umbau"
+node tests/umbau.test.mjs | grep -v '^OK'
 echo "### Browser"
 node tests/smoke.mjs | grep -v '^OK'
 node tests/vorrat.mjs | grep -v '^OK'

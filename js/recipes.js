@@ -7,7 +7,12 @@ import { scoreItem } from './search.js';
 const uuid = () => crypto.randomUUID();
 
 export const stepsOf = (recipe, steps) => steps.filter(s => s.recipe_id === recipe.id).sort((a, b) => a.pos - b.pos);
-export const ingredientsOf = (recipe, ingredients) => ingredients.filter(i => i.recipe_id === recipe.id).sort((a, b) => a.pos - b.pos);
+// Zeilen des Basisgerichts bzw. die Zusatzzutaten einer Variante
+export const ingredientsOf = (recipe, ingredients, variant = null) => ingredients.filter(i => i.recipe_id === recipe.id && (i.variant_id ?? null) === (variant?.id ?? null)).sort((a, b) => a.pos - b.pos);
+export const optionsOf = (ing, options) => options.filter(o => o.ingredient_id === ing.id).sort((a, b) => a.pos - b.pos);
+export const variantsOf = (recipe, variants) => variants.filter(v => v.recipe_id === recipe.id).sort((a, b) => a.pos - b.pos);
+// Einfache Zutat: ohne Namen, eine Option mit Artikel oder Kategorie. Alles andere ist ein Slot.
+export const isSimple = (ing, opts) => !ing.name && !ing.per_person && opts.length === 1 && !opts[0].recipe_id;
 
 // Ist ein Artikel „da“? Basics zählen, außer sie sind leer; „nur Einkaufsliste“ wird nicht geprüft.
 export function itemStatus(item, stock) {
@@ -17,22 +22,41 @@ export function itemStatus(item, stock) {
   return countOf(item, stock) > 0 ? 'da' : 'fehlt';
 }
 
-// Status jeder Zutat: { ing, item|null, category|null, status: da|knapp|fehlt, via: Artikel, der einen Kategorie-Slot füllt }
-export function ingredientStatus(ing, { items, stock, categories }) {
-  if (ing.item_id) {
-    const item = items.find(i => i.id === ing.item_id) || null;
-    return { ing, item, category: null, status: itemStatus(item, stock), via: null };
+const RANK = { da: 0, knapp: 1, fehlt: 2 };
+const best = list => list.reduce((m, s) => (RANK[s] < RANK[m] ? s : m), 'fehlt');
+const worst = list => list.reduce((m, s) => (RANK[s] > RANK[m] ? s : m), 'da');
+
+// Eine Option: Artikel, Kategorie (via = Artikel, der sie füllt) oder Unterrezept (da, wenn dessen Zutaten da sind)
+function optionStatus(opt, data, seen) {
+  if (opt.item_id) {
+    const item = data.items.find(i => i.id === opt.item_id) || null;
+    return { opt, item, name: item?.name || '?', status: itemStatus(item, data.stock), via: null };
   }
-  const category = categories.find(c => c.id === ing.category_id) || null;
-  const candidates = items.filter(i => i.category_id === ing.category_id && !i.archived);
-  const via = candidates.find(i => itemStatus(i, stock) === 'da' && i.tracking !== 'nicht_tracken') || null;
-  return { ing, item: null, category, status: via ? 'da' : 'fehlt', via };
+  if (opt.recipe_id) {
+    const recipe = data.recipes.find(r => r.id === opt.recipe_id) || null;
+    const ok = recipe && !seen.includes(recipe.id) && availability(recipe, data, seen).cookable;
+    return { opt, recipe, name: recipe?.name || '?', status: ok ? 'da' : 'fehlt', via: null };
+  }
+  const category = data.categories.find(c => c.id === opt.category_id) || null;
+  const via = data.items.find(i => i.category_id === opt.category_id && !i.archived && itemStatus(i, data.stock) === 'da' && i.tracking !== 'nicht_tracken') || null;
+  return { opt, category, name: category?.name || '?', status: via ? 'da' : 'fehlt', via };
 }
 
-// Pflichtzutaten, die fehlen (optionale zählen nicht)
-export function availability(recipe, data) {
-  const list = ingredientsOf(recipe, data.ingredients).map(i => ingredientStatus(i, data));
-  const missing = list.filter(s => !s.ing.optional && s.status === 'fehlt');
+// Status einer Zeile: { ing, simple, name, options, status: da|knapp|fehlt, items: Artikel für die „fast alle“-Chips }
+// Eine passende Option reicht („nur Extra“ zählt nie). Bei pro-Person-Zeilen muss es für jede Person passen, für die es Optionen gibt.
+export function ingredientStatus(ing, data, seen = []) {
+  const opts = optionsOf(ing, data.options);
+  const options = opts.map(o => optionStatus(o, data, seen));
+  const simple = isSimple(ing, opts);
+  const groups = [...new Set(opts.map(o => o.member_id ?? null))].map(m => options.filter(o => (o.opt.member_id ?? null) === m && o.opt.role !== 'extra').map(o => o.status));
+  const items = options.filter(o => simple || o.status !== 'fehlt').map(o => o.item || o.via).filter(Boolean);
+  return { ing, simple, options, items, name: ing.name || options[0]?.name || '?', status: groups.length ? worst(groups.map(best)) : 'fehlt' };
+}
+
+// Pflichtzutaten, die fehlen (der Rest zählt nicht)
+export function availability(recipe, data, seen = []) {
+  const list = ingredientsOf(recipe, data.ingredients).map(i => ingredientStatus(i, data, [...seen, recipe.id]));
+  const missing = list.filter(s => s.ing.required && s.status === 'fehlt');
   return { list, missing, cookable: list.length > 0 && missing.length === 0 };
 }
 
@@ -81,7 +105,8 @@ export const LONG_AGO = 28;   // Tage: ab dann gilt ein Gericht als „lange nic
 // Suche wie im Vorrat: unscharf über Name und Aliase („mousaka“ findet Moussaka)
 export function recipeList(data, { query = '', tags = [], cookable = false, longAgo = false, unreviewed = false } = {}) {
   const q = query.trim();
-  const rows = data.recipes.filter(r => !r.archived).map(r => ({ r, e: eaten(r, data.plan), a: availability(r, data) }))
+  // Unterrezepte (Pizzateig) nur über die Suche
+  const rows = data.recipes.filter(r => !r.archived && (q || !r.is_sub)).map(r => ({ r, e: eaten(r, data.plan), a: availability(r, data) }))
     .filter(({ r }) => !q || scoreItem(q, r) > 0)
     .filter(({ r }) => tags.every(t => (r.tags || []).includes(t)))
     .filter(({ a }) => !cookable || a.cookable)
@@ -102,8 +127,9 @@ const del = (table, row) => ({ table, before: row, after: null });
 export const planNewRecipe = fields => [ins('recipe', { aliases: [], tags: [], cuisine: null, servings: 2, minutes: null, note: null, reviewed: true, archived: false, ...fields })];
 
 // Rezept speichern: Felder + Schritte + Zutaten aus dem Formular gegen den aktuellen Stand abgleichen.
-// draft = { fields, steps: [{ id?, text }], ingredients: [{ id?, item_id|category_id, amount, unit, optional, step (Index|null), note }] }
-export function planRecipeSave(recipe, draft, { steps, ingredients }) {
+// draft = { fields, steps: [{ id?, text }], ingredients: [{ id?, item_id|category_id, amount, unit, required, step (Index|null), note }] }
+// Slots kann der Editor noch nicht ändern: { id, locked: true, step } behält alles außer Schritt und Reihenfolge.
+export function planRecipeSave(recipe, draft, { steps, ingredients, options }) {
   const ops = [];
   const sameFields = Object.entries(draft.fields).every(([k, v]) => JSON.stringify(recipe[k] ?? null) === JSON.stringify(v ?? null));
   if (!sameFields) ops.push(upd('recipe', recipe, draft.fields));
@@ -112,22 +138,30 @@ export function planRecipeSave(recipe, draft, { steps, ingredients }) {
   const stepIds = draft.steps.map((s, i) => {
     const old = s.id && oldSteps.find(o => o.id === s.id);
     if (old) { if (old.text !== s.text || old.pos !== i + 1) ops.push(upd('recipe_step', old, { text: s.text, pos: i + 1 })); return old.id; }
-    const op = ins('recipe_step', { recipe_id: recipe.id, pos: i + 1, text: s.text });
+    const op = ins('recipe_step', { recipe_id: recipe.id, pos: i + 1, text: s.text, kind: 'aktiv', tip: null });
     ops.push(op);
     return op.after.id;
   });
-  // Beide Seiten in dieselbe Form bringen, damit fehlende Felder nicht als Änderung zählen
-  const shape = (o, pos, step_id) => ({ item_id: o.item_id || null, category_id: o.item_id ? null : o.category_id || null, amount: o.amount ?? null,
-    unit: o.unit || null, optional: !!o.optional, step_id: step_id ?? null, pos, note: o.note || null });
+  // Zeile und ihre Option einzeln abgleichen; beide Seiten in dieselbe Form bringen, damit fehlende Felder nicht als Änderung zählen
+  const rowShape = (o, pos, step_id) => ({ required: o.required !== false, step_id: step_id ?? null, pos, note: o.note || null });
+  const optShape = o => ({ item_id: o.item_id || null, category_id: o.item_id ? null : o.category_id || null, amount: o.amount == null ? null : Number(o.amount), unit: o.unit || null });
+  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
   const ingOps = [];
   draft.ingredients.forEach((g, i) => {
-    const row = shape(g, i, g.step != null ? stepIds[g.step] : null);
+    const step_id = g.step != null ? stepIds[g.step] : null;
     const old = g.id && oldIngs.find(o => o.id === g.id);
-    if (!old) ingOps.push(ins('recipe_ingredient', { recipe_id: recipe.id, ...row }));
-    else if (JSON.stringify(shape(old, old.pos, old.step_id)) !== JSON.stringify(row)) ingOps.push(upd('recipe_ingredient', old, row));
+    if (!old) {
+      const op = ins('recipe_ingredient', { recipe_id: recipe.id, variant_id: null, name: null, per_person: false, ...rowShape(g, i, step_id) });
+      ingOps.push(op, ins('ingredient_option', { ingredient_id: op.after.id, recipe_id: null, member_id: null, role: 'bevorzugt', hint: null, pos: 0, ...optShape(g) }));
+      return;
+    }
+    const row = rowShape(g.locked ? old : g, i, step_id);
+    if (differs(rowShape(old, old.pos, old.step_id), row)) ingOps.push(upd('recipe_ingredient', old, row));
+    const opt = !g.locked && optionsOf(old, options)[0];
+    if (opt && differs(optShape(opt), optShape(g))) ingOps.push(upd('ingredient_option', opt, optShape(g)));
   });
   // Reihenfolge: erst gelöschte Zutaten, dann Schritte (neu/geändert sind schon drin), dann Zutaten, zuletzt gelöschte Schritte
-  const goneIngs = oldIngs.filter(o => !draft.ingredients.some(g => g.id === o.id)).map(o => del('recipe_ingredient', o));
+  const goneIngs = oldIngs.filter(o => !draft.ingredients.some(g => g.id === o.id)).flatMap(o => [...optionsOf(o, options).map(x => del('ingredient_option', x)), del('recipe_ingredient', o)]);
   const goneSteps = oldSteps.filter(o => !draft.steps.some(s => s.id === o.id)).map(o => del('recipe_step', o));
   return [...goneIngs, ...ops, ...ingOps, ...goneSteps];
 }

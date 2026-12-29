@@ -38,6 +38,10 @@ const fixtures = {
     { id: 'p9', date: day(-45), meal: 'abend', kind: 'kochen', recipe_id: 'r-suppe', status: 'gegessen', source: 'historie', deviations: {} }]
 };
 
+// Zutaten stehen oben kurz als eine Zeile; in der Datenbank sind es Zeile + Option
+fixtures.ingredient_option = fixtures.recipe_ingredient.map(({ id, item_id, category_id, amount, unit }) => ({ id: 'o-' + id, ingredient_id: id, item_id, category_id, recipe_id: null, amount, unit, role: 'bevorzugt', member_id: null, hint: null, pos: 0 }));
+fixtures.recipe_ingredient = fixtures.recipe_ingredient.map(({ id, recipe_id, optional, step_id, pos, note }) => ({ id, recipe_id, step_id, pos, note, required: !optional, name: null, per_person: false, variant_id: null }));
+
 const h = await start({ fixtures });
 const { page, db } = h;
 const until = (fn, msg, arg) => page.waitForFunction(fn, arg, { timeout: 5000 }).then(() => true, () => { console.log('  (Timeout: ' + msg + ')'); return false; });
@@ -142,12 +146,12 @@ await page.waitForSelector('#ingredients');
 const basil = db.item.find(i => i.name === 'Basilikum');
 const step3 = db.recipe_step.find(s => s.recipe_id === 'r-pizza' && s.text === 'Mit Basilikum belegen.');
 ok(basil && basil.category_id === 'c-gem' && basil.tracking === 'frisch', 'Neuer Artikel „Basilikum“ im Katalog (Gemüse, frisch)');
-ok(step3?.pos === 3 && db.recipe_ingredient.some(i => i.item_id === basil.id && Number(i.amount) === 0.5 && i.unit === 'Bund' && i.step_id === step3.id), 'Neue Zutat ½ Bund Basilikum an Schritt 3');
+ok(step3?.pos === 3 && db.ingredient_option.some(o => o.item_id === basil.id && Number(o.amount) === 0.5 && o.unit === 'Bund' && db.recipe_ingredient.some(i => i.id === o.ingredient_id && i.step_id === step3.id)), 'Neue Zutat ½ Bund Basilikum an Schritt 3');
 const s1 = db.recipe_step.find(s => s.id === 'st1'), s2 = db.recipe_step.find(s => s.id === 'st2');
 ok(s1.pos === 2 && s2.pos === 1 && db.recipe_ingredient.find(i => i.id === 'g1').step_id === 'st1', 'Schritte getauscht, Zutaten bleiben an ihrem Schritt');
 ok((await page.locator('.steps li').nth(0).textContent()).startsWith('Mit Oregano') && await page.locator('#ingredients .ing').count() === 4, 'Detail zeigt neue Reihenfolge und 4 Zutaten');
 await page.locator('#toast .toast-action').click();
-ok(await waitDb(() => !db.item.some(i => i.name === 'Basilikum') && !db.recipe_step.some(s => s.text === 'Mit Basilikum belegen.') && db.recipe_step.find(s => s.id === 'st1').pos === 1, 'Undo'),
+ok(await waitDb(() => !db.item.some(i => i.name === 'Basilikum') && db.ingredient_option.length === 5 && !db.recipe_step.some(s => s.text === 'Mit Basilikum belegen.') && db.recipe_step.find(s => s.id === 'st1').pos === 1, 'Undo'),
   'Rückgängig nimmt die ganze Bearbeitung zurück (Artikel, Schritt, Reihenfolge)');
 
 /* ---------- Neues Gericht ---------- */
@@ -166,8 +170,43 @@ await page.locator('#ingHits button', { hasText: 'irgendein Protein' }).click();
 await page.click('#saveRecipe');
 await page.waitForSelector('#ingredients');
 const neu = db.recipe.find(r => r.name === 'Tofu-Pfanne');
-ok(neu && neu.reviewed === true && neu.tags.includes('≤30 Min') && db.recipe_ingredient.some(i => i.recipe_id === neu.id && i.category_id === 'c-prot'), 'Neues Gericht mit Tag, Schritt und Kategorie-Slot gespeichert');
+ok(neu && neu.reviewed === true && neu.tags.includes('≤30 Min') && db.ingredient_option.some(o => o.category_id === 'c-prot' && db.recipe_ingredient.some(i => i.id === o.ingredient_id && i.recipe_id === neu.id)), 'Neues Gericht mit Tag, Schritt und Kategorie-Slot gespeichert');
 ok(await page.locator('#viewTitle').textContent() === 'Tofu-Pfanne' && await page.locator('#ingredients .dot.fehlt').count() === 1, 'Danach das neue Gericht im Detail (Protein fehlt)');
+
+/* ---------- Slots, Varianten, Unterrezept (Anzeige, Editor lässt sie in Ruhe) ---------- */
+const [tobi, sarah] = db.member.map(m => m.id);
+const meta = { household_id: db.household[0].id };
+db.recipe.push({ ...meta, id: 'r-teig', name: 'Hefeteig', aliases: [], tags: [], servings: 2, is_sub: true, base_amount: 480, base_unit: 'g', reviewed: true, archived: false },
+  { ...meta, id: 'r-fam', name: 'Familienpizza', aliases: [], tags: [], servings: 2, note: null, reviewed: true, archived: false });
+db.recipe_variant.push({ ...meta, id: 'v1', recipe_id: 'r-fam', name: 'Lauch', note: 'Mit viel Lauch.', pos: 1, reviewed: false });
+const row = (id, o) => db.recipe_ingredient.push({ ...meta, id, step_id: null, pos: 0, note: null, required: true, name: null, per_person: false, variant_id: null, ...o });
+const opt = (id, ingredient_id, o) => db.ingredient_option.push({ ...meta, id, ingredient_id, item_id: null, category_id: null, recipe_id: null, amount: null, unit: null, role: 'bevorzugt', member_id: null, hint: null, pos: 0, ...o });
+row('t1', { recipe_id: 'r-teig' }); opt('to1', 't1', { item_id: 'i-oregano' });
+row('f1', { recipe_id: 'r-fam', name: 'Teigling', per_person: true }); opt('fo1', 'f1', { recipe_id: 'r-teig', amount: 300, unit: 'g', member_id: tobi }); opt('fo2', 'f1', { recipe_id: 'r-teig', amount: 180, unit: 'g', member_id: sarah });
+row('f2', { recipe_id: 'r-fam', pos: 1, name: 'Belag', required: false }); opt('fo3', 'f2', { item_id: 'i-tofu' }); opt('fo4', 'f2', { item_id: 'i-lauch', role: 'extra', pos: 1 });
+row('f3', { recipe_id: 'r-fam', variant_id: 'v1' }); opt('fo5', 'f3', { item_id: 'i-lauch', amount: 2, unit: 'Stk' });
+await page.reload();
+await h.openTab('kochen', 'Kochen');
+await page.waitForSelector('li[data-recipe="r-fam"]');
+ok(!(await ids()).includes('r-teig') && await page.locator('li[data-recipe="r-fam"] .badge.ok').count() === 1, 'Unterrezept nicht in der Liste; Familie kochbar, obwohl Belag und Varianten-Zutat fehlen');
+await page.fill('#rq', 'hefeteig');
+ok(await until(() => document.querySelector('li[data-recipe="r-teig"]'), 'Teig'), 'Unterrezept über die Suche auffindbar');
+await page.click('#rqClear');
+await page.locator('li[data-recipe="r-fam"] a').click();
+await page.waitForSelector('#variants');
+const famText = await page.locator('#ingredients').innerText();
+ok(famText.includes('Tobi: 300 g Hefeteig – Sarah: 180 g Hefeteig') && famText.includes('(extra)'), 'Slot zeigt Optionen je Person und „extra“');
+await page.locator('#variants summary').click();
+ok((await page.locator('#variants').innerText()).includes('Mit viel Lauch.') && (await page.locator('#variants .ing').innerText()).includes('2 Stk'), 'Variante aufklappen: Zusatzzutat und Notiz');
+await h.shot('m35-1-slots');
+await page.click('#editRecipe');
+await page.fill('#rMinutes', '50');
+const before = JSON.stringify([db.recipe_ingredient, db.ingredient_option]);
+await page.click('#saveRecipe');
+await page.waitForSelector('#variants');
+ok(db.recipe.find(r => r.id === 'r-fam').minutes === 50 && JSON.stringify([db.recipe_ingredient, db.ingredient_option]) === before, 'Editor: Speichern lässt Slots und Varianten unangetastet');
+await page.goto(h.base + '#rezept/' + neu.id);
+await page.waitForSelector('#editRecipe');
 
 /* ---------- Archivieren ---------- */
 await page.click('#editRecipe');

@@ -12,7 +12,7 @@ export const sb = configured
 
 // Alle Tabellen der App – für die Verbindungsprüfung in „Mehr“
 export const TABLES = ['household', 'member', 'category', 'item', 'stock', 'recipe', 'recipe_step', 'recipe_ingredient',
-  'fixed_slot', 'plan_entry', 'shopping_item', 'external_mapping', 'event_log'];
+  'recipe_variant', 'ingredient_option', 'variant_choice', 'fixed_slot', 'plan_entry', 'shopping_item', 'external_mapping', 'event_log'];
 
 // Prüft je Tabelle, ob Lesen klappt. Fehlende Grants zeigen sich als „permission denied“ (42501),
 // fehlende Verknüpfung/RLS als leerer Haushalt.

@@ -1,5 +1,5 @@
 // Echtes Postgres in Node (PGlite) mit nachgebauten Supabase-Bausteinen (Rollen, auth.uid(), auth.jwt(), Realtime-Publication)
-// und den SQL-Dateien aus supabase/. Gemeinsam für schema.test.mjs und seed.test.mjs.
+// und den SQL-Dateien aus supabase/. Gemeinsam für schema.test.mjs und umbau.test.mjs.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 

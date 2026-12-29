@@ -2,7 +2,7 @@
 import { el } from '../ui.js';
 import { state, onChange, recipeById } from '../store.js';
 import { act } from '../ledger.js';
-import { availability, stepsOf, eaten, eatenLabel, scale, fmtAmount, timeParts } from '../recipes.js';
+import { availability, ingredientStatus, ingredientsOf, variantsOf, stepsOf, eaten, eatenLabel, scale, fmtAmount, timeParts } from '../recipes.js';
 
 // Gewählte Portionen pro Gericht (für Detail und Kochmodus, solange die App offen ist)
 export const portions = new Map();
@@ -30,18 +30,46 @@ export function stepText(text, onTime) {
     : el('strong', {}, p.text));
 }
 
+// Slot als Text: „Tobi: Mozzarella, Gouda – Sarah: …“
+function slotText({ ing, options }) {
+  const people = [...new Set(options.map(o => o.opt.member_id ?? null))].map(id => {
+    const list = options.filter(o => (o.opt.member_id ?? null) === id)
+      .map(o => [o.opt.amount && fmtAmount(Number(o.opt.amount)), o.opt.unit, o.name].filter(Boolean).join(' ') + (o.opt.role === 'extra' ? ' (extra)' : '')).join(', ');
+    const who = state.members.find(m => m.id === id)?.name;
+    return who ? `${who}: ${list}` : list;
+  });
+  return [ing.note, ...people].filter(Boolean).join(' – ');
+}
+
 // Zutatenzeile (Detail und Kochmodus)
 export function ingredientLine(s, servings, base) {
-  const { ing, item, category, status, via } = s;
-  const amount = [fmtAmount(scale(ing.amount, servings, base)), ing.unit].filter(Boolean).join(' ');
-  const name = item ? item.name : `irgendein ${category?.name || '?'}`;
+  const { ing, status } = s;
+  const { opt, item, category, via } = s.options[0] || {};
+  const amount = s.simple ? [fmtAmount(scale(opt.amount, servings, base)), opt.unit].filter(Boolean).join(' ') : '';
+  const name = s.simple && category ? `irgendein ${category.name}` : s.name;
+  const sub = s.simple ? [ing.note, via ? `da: ${via.name}` : null].filter(Boolean).join(' · ') : slotText(s);
   return el('li', { class: `ing ${status}` },
     el('span', { class: 'emoji', 'aria-hidden': 'true' }, item?.emoji || category?.emoji || '·'),
     el('span', { class: 'ing-text' },
-      el('span', { class: 'ing-name' }, name, ing.optional ? el('span', { class: 'muted small' }, ' · optional') : null),
-      ing.note || via ? el('span', { class: 'muted small' }, [ing.note, via ? `da: ${via.name}` : null].filter(Boolean).join(' · ')) : null),
+      el('span', { class: 'ing-name' }, name, !ing.required ? el('span', { class: 'muted small' }, ' · optional') : null),
+      sub ? el('span', { class: 'muted small' }, sub) : null),
     el('span', { class: 'ing-amount' }, amount),
     el('span', { class: `dot ${status}`, title: STATUS[status], 'aria-label': STATUS[status] }));
+}
+
+// Varianten zum Aufklappen: Zusatzzutaten und Notiz
+function variantsSection(r) {
+  const variants = variantsOf(r, state.variants);
+  if (!variants.length) return null;
+  return el('section', { class: 'stack', id: 'variants' },
+    el('h2', { class: 'section-title' }, 'Varianten'),
+    variants.map(v => {
+      const list = ingredientsOf(r, state.ingredients, v).map(i => ingredientStatus(i, state));
+      return el('details', { class: 'editor' }, el('summary', {}, v.name),
+        list.length ? el('ul', { class: 'card rows ings' }, list.map(s => ingredientLine(s, portionsOf(r), r.servings))) : null,
+        v.note ? el('p', { class: 'note' }, v.note) : null,
+        !list.length && !v.note ? el('p', { class: 'muted' }, 'Noch ohne Zutaten.') : null);
+    }));
 }
 
 function view(r) {
@@ -76,7 +104,8 @@ function view(r) {
           countEl, el('span', { class: 'muted small' }, 'Portionen'),
           el('button', { type: 'button', class: 'round plus', 'aria-label': 'Eine Portion mehr', onclick: () => setN(portionsOf(r) + 1) }, '+'))),
       a.list.length ? ingList : el('p', { class: 'muted' }, 'Noch keine Zutaten – unter „Bearbeiten“ ergänzen.'),
-      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${a.missing.map(m => m.item?.name || 'ein ' + m.category?.name).join(', ')}`) : null),
+      a.missing.length ? el('p', { class: 'small miss-text' }, `Es fehlt: ${a.missing.map(m => m.name).join(', ')}`) : null),
+    variantsSection(r),
     steps.length ? el('section', { class: 'stack' },
       el('h2', { class: 'section-title' }, 'Zubereitung'),
       el('ol', { class: 'steps' }, steps.map(s => el('li', {}, ...stepText(s.text))))) : null,

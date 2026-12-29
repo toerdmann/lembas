@@ -4,7 +4,7 @@ import { el, toast } from '../ui.js';
 import { state, onChange, recipeById, itemById, categoryById } from '../store.js';
 import { act } from '../ledger.js';
 import { search, suggestFor, norm } from '../search.js';
-import { stepsOf, ingredientsOf, planNewRecipe, planRecipeSave } from '../recipes.js';
+import { stepsOf, ingredientsOf, optionsOf, isSimple, planNewRecipe, planRecipeSave } from '../recipes.js';
 import { planNewItem } from '../stock.js';
 
 const PRESET_TAGS = ['vegan', 'vegetarisch', '≤30 Min', 'resteauglich', 'Plan B', 'Lunch'];
@@ -36,10 +36,12 @@ function fromRecipe(r) {
   return {
     fields: { name: r.name, servings: r.servings, minutes: r.minutes, cuisine: r.cuisine, note: r.note, tags: [...(r.tags || [])], reviewed: r.reviewed },
     steps: steps.map(s => ({ id: s.id, text: s.text })),
-    ingredients: ingredientsOf(r, state.ingredients).map(i => ({
-      id: i.id, item_id: i.item_id, category_id: i.category_id, amount: i.amount == null ? null : Number(i.amount), unit: i.unit,
-      optional: i.optional, note: i.note, step: i.step_id ? steps.findIndex(s => s.id === i.step_id) : null
-    })).map(g => ({ ...g, step: g.step >= 0 ? g.step : null })),
+    ingredients: ingredientsOf(r, state.ingredients).map(i => {
+      const opts = optionsOf(i, state.options), o = opts[0];
+      const step = i.step_id ? steps.findIndex(s => s.id === i.step_id) : null;
+      if (!isSimple(i, opts)) return { id: i.id, locked: true, name: i.name || 'Slot', step };
+      return { id: i.id, item_id: o.item_id, category_id: o.category_id, amount: o.amount == null ? null : Number(o.amount), unit: o.unit, required: i.required, note: i.note, step };
+    }).map(g => ({ ...g, step: g.step >= 0 ? g.step : null })),
     newItems: []
   };
 }
@@ -120,6 +122,7 @@ const labelOf = (g, d) => {
 
 function ingredientsSection(d, draw) {
   const rows = d.ingredients.map((g, i) => {
+    if (g.locked) return el('li', { class: 'card stack ing-edit' }, el('strong', {}, g.name), el('span', { class: 'muted small' }, 'Auswahl aus mehreren Zutaten – lässt sich hier noch nicht bearbeiten.'));
     const amount = el('input', { type: 'text', inputmode: 'decimal', value: show(g.amount), class: 'short', 'aria-label': 'Menge', placeholder: 'Menge' });
     amount.addEventListener('input', () => { g.amount = num(amount.value); });
     const unit = el('input', { type: 'text', value: g.unit || '', list: 'units', class: 'short', 'aria-label': 'Einheit', placeholder: 'Einheit' });
@@ -127,7 +130,7 @@ function ingredientsSection(d, draw) {
     const step = el('select', { 'aria-label': 'Schritt', onchange: e => { g.step = e.target.value === '' ? null : Number(e.target.value); } },
       el('option', { value: '', selected: g.step == null }, 'kein Schritt'),
       d.steps.map((s, k) => el('option', { value: String(k), selected: g.step === k }, `Schritt ${k + 1}`)));
-    const opt = el('input', { type: 'checkbox', checked: !!g.optional, onchange: e => { g.optional = e.target.checked; } });
+    const opt = el('input', { type: 'checkbox', checked: !g.required, onchange: e => { g.required = !e.target.checked; } });
     const noteIn = el('input', { type: 'text', value: g.note || '', placeholder: 'Notiz (z. B. „für Tobi“)', 'aria-label': 'Notiz' });
     noteIn.addEventListener('input', () => { g.note = noteIn.value.trim() || null; });
     return el('li', { class: 'card stack ing-edit' },
@@ -146,7 +149,7 @@ function ingredientsSection(d, draw) {
 function ingredientAdder(d, draw) {
   const input = el('input', { type: 'search', id: 'ingQ', placeholder: '+ Zutat, z. B. Paprika', autocomplete: 'off', 'aria-label': 'Zutat hinzufügen' });
   const hits = el('ul', { class: 'card rows item-list', id: 'ingHits', hidden: true });
-  const add = g => { d.ingredients.push({ amount: null, unit: null, optional: false, note: null, step: null, ...g }); draw(); document.querySelector('#ingQ')?.focus(); };
+  const add = g => { d.ingredients.push({ amount: null, unit: null, required: true, note: null, step: null, ...g }); draw(); document.querySelector('#ingQ')?.focus(); };
   input.addEventListener('input', () => {
     const q = input.value.trim();
     hits.hidden = !q;
@@ -183,7 +186,7 @@ async function saveRecipe(recipe, d) {
   if (!recipe) {
     const created = planNewRecipe(f);
     target = created[0].after;
-    ops.push(...created, ...planRecipeSave(target, cleanSteps, { steps: [], ingredients: [] }));
+    ops.push(...created, ...planRecipeSave(target, cleanSteps, { steps: [], ingredients: [], options: [] }));
   } else ops.push(...planRecipeSave(recipe, cleanSteps, state));
   if (!ops.length) { location.hash = '#rezept/' + target.id; return; }
   if (await act(recipe ? 'rezept_aendern' : 'rezept_neu', ops, `${f.name} gespeichert`)) location.hash = '#rezept/' + target.id;
