@@ -215,6 +215,12 @@ ok(S.planItemEdit({ ...n }, { tracking: 'vorrat' })[0].after.basic_status === nu
   // Vorauswahl der Variante macht „geht auch“ zum Bevorzugten
   const pick = { ...pd, ingredients: [{ id: 'w', recipe_id: 'wb', name: 'Serviert als', required: true, pos: 0 }], options: [{ id: 'w1', ingredient_id: 'w', item_id: 'tofu', role: 'bevorzugt', pos: 0 }, { id: 'w2', ingredient_id: 'w', item_id: 'hack', role: 'geht_auch', pos: 1 }] };
   ok(R.availability(fam, pick).list[0].status === 'ersatz' && R.availability(fam, pick, { variant: pd.variants[0] }).list[0].status === 'da', 'Variante wählt eine Option vor');
+  // Sorten als Unterrezepte: „Reis“ ist da, Tofu fehlt
+  const sorts = { ...pd, recipes: [fam, { id: 'pk', name: 'Pancakes', servings: 2 }, { id: 'wf', name: 'Waffeln', servings: 2 }], choices: [{ id: 'c', variant_id: 'vg', option_id: 'k2' }],
+    ingredients: [{ id: 't', recipe_id: 'wb', name: 'Teig', required: true, pos: 0 }, { id: 'p1', recipe_id: 'pk', required: true, pos: 0 }, { id: 'p2', recipe_id: 'wf', required: true, pos: 0 }],
+    options: [{ id: 'k1', ingredient_id: 't', recipe_id: 'pk', role: 'bevorzugt', pos: 0 }, { id: 'k2', ingredient_id: 't', recipe_id: 'wf', role: 'bevorzugt', pos: 1 }, { id: 'k3', ingredient_id: 'p1', item_id: 'reis', role: 'bevorzugt', pos: 0 }, { id: 'k4', ingredient_id: 'p2', item_id: 'tofu', role: 'bevorzugt', pos: 0 }] };
+  const wf = R.availability(fam, sorts, { variant: pd.variants[0] }).list;
+  ok(wf[0].status === 'fehlt' && R.subRecipes(wf, sorts).map(x => x.recipe.name).join() === 'Waffeln', 'Gewählte Sorte bleibt gewählt, auch wenn Zutaten fehlen (keine Pancakes statt Waffeln)');
 }
 
 if (failed) { console.log(`\n${failed} Prüfung(en) fehlgeschlagen`); process.exit(1); }

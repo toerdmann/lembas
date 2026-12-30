@@ -35,6 +35,7 @@ Unterschied: native ES-Module statt globaler Skripte, dazu PWA (Manifest, Servic
 | `supabase/katalog.sql` | Startkatalog: 14 Kategorien (Laufweg), ~110 Artikel. Mehrfach ausführbar, überschreibt nichts. |
 | `supabase/update_zaehlwort.sql` | Nachtrag für bestehende Datenbanken: Spalte `item.count_unit` + Zählwörter für den Startkatalog. |
 | `supabase/update_gewuerze.sql` | Nachtrag für bestehende Datenbanken: Nelken und Kurkuma auf Gewürze & Basics / Basic. |
+| `supabase/aufraeumen_gerichte.sql` | Einmaliges Aufräumen der Gerichteliste (vor M4), direkt im SQL Editor ausführbar. Sicherung im Schema `sicherung_aufraeumen`. |
 | `supabase/umbau_familien.sql`, `scripts/umbau.mjs` | Einmaliger Umbau M3.5 für die bestehende Datenbank: `node scripts/umbau.mjs <Ziel>` baut daraus und aus dem M3.5-Block in `schema.sql` ein Skript für den SQL Editor. Es sichert die alten Tabellen vorher im Schema `sicherung_m35`. |
 | `supabase/check.sql` | Prüfabfrage nach dem Setup (RLS an, Grants da, anonym gesperrt, Mitglieder, Realtime). |
 | `tests/` | `run.sh` (alles), `logic.test.mjs` (Node), `schema.test.mjs` (PGlite), `harness.mjs` (Webserver + nachgebautes Supabase inkl. Realtime), `smoke.mjs` (Grundgerüst), `vorrat.mjs` (Vorrat), `gerichte.mjs` (Gerichte + Kochmodus), `speichern.test.mjs` (Gericht speichern/zurücknehmen in PGlite), `umbau.test.mjs` (Rezepte-Umbau an erfundenen Altdaten), `pg.mjs` (PGlite-Helfer). |

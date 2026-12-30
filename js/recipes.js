@@ -46,7 +46,8 @@ function line(ing, member, opts, data, { variant, seen }) {
   const picked = new Set(variant ? data.choices.filter(c => c.variant_id === variant.id).map(c => c.option_id) : []);
   const chosen = opts.some(o => picked.has(o.id));
   const options = opts.map(o => ({ ...optionStatus(o, data, seen), role: !chosen ? o.role : picked.has(o.id) ? 'bevorzugt' : o.role === 'extra' ? 'extra' : 'geht_auch' }));
-  const usable = options.filter(o => o.role !== 'extra');
+  // Ein gewähltes Unterrezept bleibt gewählt, auch wenn Zutaten fehlen: Wer Waffeln wählt, will keine Pancakes-Anleitung
+  const usable = options.filter(o => o.role !== 'extra' && !(chosen && o.recipe && o.role !== 'bevorzugt'));
   const find = (role, status) => usable.find(o => o.role === role && o.status === status);
   const want = usable.find(o => o.role === 'bevorzugt') || usable[0] || options[0];
   const steps = [['da', find('bevorzugt', 'da')], ['knapp', find('bevorzugt', 'knapp')], ['ersatz', find('geht_auch', 'da')], ['knapp', find('geht_auch', 'knapp')]];

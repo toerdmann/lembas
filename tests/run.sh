@@ -25,6 +25,8 @@ echo "### Speichern"
 node tests/speichern.test.mjs | grep -v '^OK'
 echo "### Umbau"
 node tests/umbau.test.mjs | grep -v '^OK'
+echo "### Aufräumen"
+node tests/aufraeumen.test.mjs | grep -v '^OK'
 echo "### Browser"
 node tests/smoke.mjs | grep -v '^OK'
 node tests/vorrat.mjs | grep -v '^OK'
