@@ -7,4 +7,4 @@
   2. Wochenplan bauen (M4), mit „Gekocht ✓“
   3. Familien wie Wrap & Bowl mit Zutaten füllen
 - Termine und Fristen: keine festen; ab Mitte Januar 2027 kann die Sicherung der alten Rezept-Tabellen in Supabase weg
-- Wartet auf Dude: Bau-Prompt zum Aufräumen in den Bau-Chat kopieren, Gehzeit im Pizzateig eintragen, bei den Feta-Nudeln Portionen und Ölmenge bestätigen, eigene Rezepte liefern (z. B. Burgersoße, Kürbis-Hack-Auflauf)
+- Wartet auf Dude: Bau-Prompt zum Aufräumen in den Bau-Chat kopieren, Gehzeit im Pizzateig eintragen, bei den Feta-Nudeln Portionen und Ölmenge bestätigen, eigene Rezepte liefern (zuerst Kürbis-Hack-Auflauf, dann z. B. Gefüllte Pilze, Burgersoße)
