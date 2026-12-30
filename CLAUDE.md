@@ -13,6 +13,19 @@ Live: https://toerdmann.github.io/lembas/ (GitHub Pages, Branch `main`, Root). R
 - Keine bezahlten Dienste, keine KI-API.
 - Unklar oder zwei gleich gute Wege → kurz fragen.
 
+## STAND.md (für ABIDE)
+ABIDE ist Tobis („Dude“) persönliches Assistenzsystem und liest von diesem Projekt nur `STAND.md` im Repo-Root. Es gibt genau eine; vorhandene nur ergänzen.
+- Ganz oben steht der Abschnitt `## Für ABIDE`, höchstens 13 Zeilen, einfache Worte, mit genau diesen Punkten:
+  - Aktualisiert: JJJJ-MM-TT
+  - Stand: ein bis zwei Sätze, trennt Gebautes von dem, was Tobi schon getestet hat
+  - Zuletzt fertig: was seit dem letzten Mal erledigt wurde
+  - Als Nächstes: höchstens 3 Punkte
+  - Termine und Fristen: mit Datum, sonst „keine“
+  - Wartet auf Dude: was nur er entscheiden oder tun kann, sonst „nichts“
+- Darunter darf stehen, was das Projekt selbst braucht. ABIDE liest das nur auf Nachfrage.
+- Am Ende jeder Session aktualisieren, auch mit dem, was Tobi nur im Chat erledigt gemeldet hat. Danach committen und pushen.
+- Keine Passwörter, Zugangsdaten oder privaten Details: Das Repo ist öffentlich.
+
 ## Regeln
 - Vor jedem Commit: `bash tests/run.sh` (Syntax, Logik, Schema-Test in PGlite, Browser-Tests mit Playwright). Neue Features bekommen Checks in `tests/`.
 - Commits immer als `toerdmann <340679489+toerdmann@users.noreply.github.com>` (im Repo lokal gesetzt), nie mit Gmail-Adresse.
